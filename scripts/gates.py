@@ -102,3 +102,36 @@ def browser_gates(files, shot_path):
         finally:
             srv.shutdown()
     return problems
+
+def apk_compile_gate(dest_name, main_activity):
+    """Critic gate for android-apk: compile the bee's MainActivity.kt with
+    the exact factory packaging template. Returns compiler errors as
+    problems so the repair round can fix them. Never publishes on failure."""
+    import publish as publish_mod
+    problems = []
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        for name, content in publish_mod.apk_project_files(dest_name, main_activity).items():
+            if name.startswith(".github/"):
+                continue
+            p = root / name
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content)
+        try:
+            r = subprocess.run(["gradle", "assembleDebug", "--console=plain"],
+                               cwd=root / "app", capture_output=True, text=True,
+                               timeout=900)
+        except FileNotFoundError:
+            return ["gradle not installed in build job; cannot compile-check APK"]
+        except subprocess.TimeoutExpired:
+            return ["APK compile gate timed out after 900s"]
+        if r.returncode != 0:
+            out = r.stdout + r.stderr
+            errs = [l.strip() for l in out.splitlines() if l.strip().startswith("e: ")]
+            if errs:
+                problems.append("MainActivity.kt does not compile. Fix every error "
+                                "(usually missing/wrong imports): " + " | ".join(errs[:25]))
+            else:
+                tail = [l for l in out.splitlines() if l.strip()][-15:]
+                problems.append("APK compile failed: " + " | ".join(tail)[:1500])
+    return problems
