@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Beehive factory: designer -> engineer -> programmer -> critic.
+
+Runs in the build job. Only NVIDIA_API_KEY is present. No GitHub token,
+no lessons injected, English only. Thinking is logged visibly (capped
+excerpts) and counts as alive. Output truncation resumes with
+continuation calls instead of restarting.
+"""
+import base64, json, os, re, sys, time, urllib.request, urllib.error
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import gates, programmer
+
+ULTRA = "nvidia/nemotron-3-ultra-550b-a55b"
+SUPER = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+API = "https://integrate.api.nvidia.com/v1/chat/completions"
+OUT = Path(os.environ.get("BEEHIVE_OUT", "out"))
+THINK_CAP = 2000  # chars of thinking kept per bee for status/comments
+
+status = {"issue": None, "title": "", "type": "web", "destination": "",
+          "bees": {b: {"state": "waiting", "seconds": 0, "thinking": ""}
+                   for b in ("designer", "engineer", "programmer", "critic")},
+          "result": "", "judge": "", "fallbacks": [], "started": int(time.time())}
+
+def log(*a): print(*a, flush=True)
+
+def save_status():
+    OUT.mkdir(parents=True, exist_ok=True)
+    (OUT / "status.json").write_text(json.dumps(status, indent=1))
+
+def parse_issue(title, body):
+    m = re.search(r'(?im)^Type:\s*(\S+)', body or "")
+    typ = (m.group(1).lower() if m else "web")
+    if typ not in ("web", "android-apk"):
+        raise ValueError(f"unsupported Type: {typ} (web or android-apk only)")
+    m = re.search(r'(?im)^Destination:\s*(new|existing):([A-Za-z0-9_.-]+)\s*$', body or "")
+    if not m:
+        raise ValueError("missing 'Destination: new:<repo>' or 'Destination: existing:<repo>' line")
+    return typ, m.group(1), m.group(2)
+
+def repo_exists(name):
+    req = urllib.request.Request(f"https://api.github.com/repos/Ohad-apps/{name}",
+                                 headers={"Accept": "application/vnd.github+json",
+                                          "User-Agent": "beehive-factory"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status == 200
+    except urllib.error.HTTPError as e:
+        if e.code == 404: return False
+        raise
+
+class Bee:
+    """One model bee with continuation-on-truncation and visible fallback."""
+    def __init__(self, name):
+        self.name, self.model = name, ULTRA
+    def call(self, system, user, max_tokens=32768):
+        messages = [{"role": "system", "content": system},
+                    {"role": "user", "content": user}]
+        text, thinking = "", ""
+        for part in range(5):  # initial + up to 4 continuations
+            chunk, think, finish = self._once(messages, max_tokens)
+            text += chunk; thinking += think
+            if finish != "length":
+                break
+            log(f"{self.name} bee: output truncated at part {part+1}, "
+                f"continuing from where it stopped ({len(text)} chars so far)")
+            messages += [{"role": "assistant", "content": chunk},
+                         {"role": "user", "content":
+                          "Continue exactly where you stopped. Do not repeat "
+                          "anything, do not restart, just continue."}]
+        else:
+            log(f"{self.name} bee: WARNING still truncated after continuations")
+        excerpt = thinking.strip()[:THINK_CAP]
+        if excerpt:
+            log(f"{self.name} thinking (excerpt): {excerpt[:500]}")
+        status["bees"][self.name]["thinking"] = excerpt
+        return text
+    def _once(self, messages, max_tokens):
+        last = None
+        for attempt in range(3):
+            try:
+                body = {"model": self.model, "messages": messages,
+                        "max_tokens": max_tokens, "temperature": 0.4,
+                        "chat_template_kwargs": {"enable_thinking": True,
+                                                 "reasoning_budget": 16384},
+                        "reasoning_budget": 16384}
+                req = urllib.request.Request(API, data=json.dumps(body).encode(),
+                    headers={"Authorization": "Bearer " + os.environ["NVIDIA_API_KEY"],
+                             "Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=900) as r:
+                    data = json.load(r)
+                choice = data["choices"][0]
+                msg = choice["message"]
+                return (msg.get("content") or "",
+                        msg.get("reasoning_content") or msg.get("reasoning") or "",
+                        choice.get("finish_reason") or "")
+            except Exception as e:
+                last = e
+                log(f"{self.name} bee: model call failed ({type(e).__name__}: "
+                    f"{str(e)[:200]}), attempt {attempt+1}/3")
+                time.sleep(10 * (attempt + 1))
+        if self.model != SUPER:
+            log(f"{self.name} bee: MODEL FALLBACK {self.model} -> {SUPER} (visible)")
+            status["fallbacks"].append(f"{self.name}: {self.model} -> {SUPER}")
+            self.model = SUPER
+            return self._once(messages, max_tokens)
+        raise RuntimeError(f"{self.name} bee model failed: {last}")
+
+def run_bee(name, fn):
+    bee_status = status["bees"][name]
+    bee_status["state"] = "working"; save_status()
+    t0 = time.time()
+    log(f"=== {name} bee started ===")
+    try:
+        result = fn()
+        bee_status["state"] = "done"
+        return result
+    except Exception as e:
+        bee_status["state"] = "failed"
+        bee_status["error"] = str(e)[:500]
+        raise
+    finally:
+        bee_status["seconds"] = round(time.time() - t0, 1)
+        save_status()
+        log(f"=== {name} bee {bee_status['state']} in {bee_status['seconds']}s ===")
+
+DESIGNER_SYS = """You are the designer bee in the beehive software factory.
+You receive a product request. Output a concrete design spec in English:
+screens, layout (exact regions and hierarchy), visual language (colors as
+hex, typography, spacing), every control and what it does, interactions,
+empty/loading/error states, and what must be visible without scrolling.
+Be specific enough that an engineer can plan the build without guessing.
+No code."""
+ENGINEER_SYS = """You are the engineer bee in the beehive software factory.
+You receive a product request and a design spec. Output a practical build
+plan in English: file structure, element ids, functions and their contracts,
+data model, implementation order, edge cases, and acceptance checks that can
+be verified by clicking and measuring. For web apps the files are exactly
+index.html, style.css, app.js. For android-apk the file is exactly one
+MainActivity.kt with programmatic UI, no Compose, no AndroidX. No code,
+only the plan."""
+PROGRAMMER_PROMPT = """You are the programmer bee in the beehive factory.
+Build the app described in context/issue.md, following context/design.md
+and context/plan.md exactly.
+Rules: English only in UI and code. Web: write only index.html, style.css,
+app.js. Every id and function named in the plan must exist with that exact
+name; never call a function you did not define. No external libraries or
+CDNs. The whole app must fit its viewport without horizontal scrolling.
+Android: write only MainActivity.kt, programmatic UI, landscape.
+Run node --check app.js before finishing (web). Do not stop until the
+acceptance checks in the plan pass."""
+
+def visual_judge(shot, design):
+    """Returns (verdict_text, judged_bool). 503 -> unjudged, publish marked."""
+    img = base64.b64encode(Path(shot).read_bytes()).decode()
+    body = {"model": SUPER, "max_tokens": 4096, "temperature": 0.2,
+            "messages": [{"role": "user", "content": [
+                {"type": "text", "text":
+                 "You are the critic bee. Judge this app screenshot against the "
+                 "design spec. Reply PASS or FAIL on the first line, then list "
+                 "concrete defects (overlap, clipping, blank areas, hierarchy, "
+                 "unreadable text). Design spec:\n" + design[:6000]},
+                {"type": "image_url",
+                 "image_url": {"url": "data:image/jpeg;base64," + img}}]}]}
+    req = urllib.request.Request(API, data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + os.environ["NVIDIA_API_KEY"],
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            data = json.load(r)
+        return data["choices"][0]["message"].get("content") or "", True
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:300]
+        log(f"critic bee: visual judge HTTP {e.code}: {detail}")
+        if e.code == 503:
+            return f"visual judge unavailable (503): {detail}", False
+        return f"visual judge error HTTP {e.code}: {detail}", False
+    except Exception as e:
+        log(f"critic bee: visual judge failed: {e}")
+        return f"visual judge failed: {e}", False
+
+def main():
+    title = os.environ.get("ISSUE_TITLE", "")
+    body = os.environ.get("ISSUE_BODY", "")
+    status["issue"] = int(os.environ.get("ISSUE_NUMBER", "0") or 0)
+    status["title"] = title
+    typ, dest_kind, dest_name = parse_issue(title, body)
+    status["type"], status["destination"] = typ, f"{dest_kind}:{dest_name}"
+    exists = repo_exists(dest_name)
+    if dest_kind == "new" and exists:
+        raise SystemExit(f"destination repo Ohad-apps/{dest_name} already exists; "
+                         "pick another name or use Destination: existing:" + dest_name)
+    if dest_kind == "existing" and not exists:
+        raise SystemExit(f"destination repo Ohad-apps/{dest_name} does not exist")
+    log(f"beehive build: type={typ} destination={dest_kind}:{dest_name} issue=#{status['issue']}")
+    save_status()
+
+    design = run_bee("designer", lambda: Bee("designer").call(
+        DESIGNER_SYS, f"Product request:\n{title}\n\n{body}"))
+    plan = run_bee("engineer", lambda: Bee("engineer").call(
+        ENGINEER_SYS, f"Product request:\n{title}\n\n{body}\n\nDesign spec:\n{design}"))
+
+    ws = OUT / "workspace"; ctx = ws / "context"
+    ctx.mkdir(parents=True, exist_ok=True)
+    (ctx / "issue.md").write_text(f"# {title}\n\n{body}")
+    (ctx / "design.md").write_text(design)
+    (ctx / "plan.md").write_text(plan)
+    if typ == "android-apk":
+        programmer.ALLOWED_FILES = ("MainActivity.kt",)
+
+    def program(prompt=PROGRAMMER_PROMPT, steps=programmer.DEFAULT_STEPS, session=None):
+        stats = programmer.run_opencode(prompt, ws, ULTRA,
+                                        os.environ["NVIDIA_API_KEY"],
+                                        steps=steps, session_id=session, log=log)
+        status["bees"]["programmer"]["thinking"] = (
+            f"reasoning chars: {stats.get('reasoning_chars', 0)}, "
+            f"steps: {stats.get('steps', 0)}")
+        return stats
+
+    def critic_round():
+        problems, files = programmer.validate_workspace(ws)
+        if typ == "web" and not problems:
+            problems += gates.static_gates(files)
+            if not problems:
+                problems += gates.browser_gates(files, OUT / "screenshot.jpg")
+        return problems, files
+
+    def build_and_critic():
+        stats = program()
+        problems, files = critic_round()
+        verdict, judged = ("", False)
+        if typ == "web" and not problems:
+            verdict, judged = visual_judge(OUT / "screenshot.jpg", design)
+            status["judge"] = verdict[:1000]
+            if judged and verdict.strip().upper().startswith("FAIL"):
+                problems = ["visual judge FAIL: " + verdict[:800]]
+            elif not judged:
+                status["judge"] = "skipped-503-unjudged: " + verdict[:500]
+        if problems:
+            log("critic bee: defects found, one focused repair round:")
+            for p in problems: log("  -", p)
+            repair = (PROGRAMMER_PROMPT + "\n\nThe critic bee found these "
+                      "defects. Fix exactly these, keep everything else:\n- "
+                      + "\n- ".join(problems))
+            # Resume the same OpenCode session when possible: continue,
+            # do not restart from scratch.
+            program(prompt=repair, steps=programmer.REPAIR_STEPS,
+                    session=stats.get("session_id"))
+            problems, files = critic_round()
+            if typ == "web" and not problems and judged:
+                verdict, judged2 = visual_judge(OUT / "screenshot.jpg", design)
+                status["judge"] = verdict[:1000]
+                if judged2 and verdict.strip().upper().startswith("FAIL"):
+                    problems = ["visual judge FAIL after repair: " + verdict[:800]]
+        return problems, files
+
+    # programmer + critic share the repair loop; mark both bees
+    status["bees"]["programmer"]["state"] = "working"
+    status["bees"]["critic"]["state"] = "working"; save_status()
+    t0 = time.time()
+    try:
+        problems, files = build_and_critic()
+    except Exception as e:
+        status["bees"]["programmer"]["state"] = "failed"
+        status["bees"]["critic"]["state"] = "failed"
+        status["result"] = f"failed: {str(e)[:500]}"; save_status()
+        raise
+    secs = round(time.time() - t0, 1)
+    status["bees"]["programmer"].update(state="done", seconds=secs)
+    status["bees"]["critic"].update(
+        state="done" if not problems else "failed", seconds=secs)
+    (OUT / "files.json").write_text(json.dumps(files))
+    (OUT / "design.md").write_text(design)
+    (OUT / "plan.md").write_text(plan)
+    if problems:
+        status["result"] = "critic failed: " + "; ".join(problems)[:800]
+        save_status()
+        raise SystemExit("critic bee failed the build: " + "; ".join(problems))
+    status["result"] = "built, ready to publish"
+    save_status()
+    log("beehive build OK, ready for publish job")
+
+if __name__ == "__main__":
+    main()
