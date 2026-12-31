@@ -153,6 +153,7 @@ jobs:
 """ % (dest_name, dest_name, dest_name, dest_name)
     return {
         "app/settings.gradle.kts": settings,
+        "app/gradle.properties": "android.useAndroidX=true\nandroid.nonTransitiveRClass=true\norg.gradle.jvmargs=-Xmx2g\n",
         "app/build.gradle.kts": build,
         "app/src/main/AndroidManifest.xml": manifest,
         f"app/src/main/java/{pkg_path}/MainActivity.kt": main_activity,
