@@ -4,7 +4,7 @@ generated code is pushed as text, never executed here.
 BEEHIVE_GITHUB_TOKEN (PAT secret) creates/pushes target repos;
 GITHUB_TOKEN (workflow token) updates beehive status/projects and
 comments on the issue."""
-import base64, json, os, sys, urllib.request, urllib.error
+import base64, json, os, re, sys, urllib.request, urllib.error
 from pathlib import Path
 
 OUT = Path(os.environ.get("BEEHIVE_OUT", "out"))
@@ -41,6 +41,124 @@ def get_json_file(repo, path, token, default):
     if status == 200 and data.get("content"):
         return json.loads(base64.b64decode(data["content"]).decode())
     return default
+
+def apk_project_files(dest_name, main_activity):
+    """Deterministic Android project + APK workflow for android-apk builds.
+    The programmer bee writes MainActivity.kt; the factory packages it.
+    The target repo workflow compiles and releases the APK."""
+    m = re.search(r'(?m)^package\s+([\w.]+)', main_activity)
+    pkg = m.group(1) if m else f"com.ohadapps.{dest_name.replace('-', '')}"
+    pkg_path = pkg.replace(".", "/")
+    settings = """pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "%s"
+""" % dest_name
+    build = """plugins {
+    id("com.android.application") version "8.5.2"
+    id("org.jetbrains.kotlin.android") version "2.0.20"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.0.20"
+}
+android {
+    namespace = "%s"
+    compileSdk = 34
+    defaultConfig {
+        applicationId = "%s"
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    buildTypes { release { isMinifyEnabled = false } }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+}
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.activity:activity-ktx:1.9.2")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation(platform("androidx.compose:compose-bom:2024.09.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+}
+""" % (pkg, pkg)
+    manifest = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application
+        android:allowBackup="false"
+        android:label="%s"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AppCompat.NoActionBar"
+        android:usesCleartextTraffic="true">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+""" % dest_name
+    workflow = """name: APK
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: build debug APK
+        working-directory: app
+        run: gradle assembleDebug --stacktrace
+      - name: publish release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find app -name '*.apk' | head -1)
+          cp "$APK" %s.apk
+          gh release create "apk-${{ github.run_number }}" %s.apk \
+            --title "%s APK ${{ github.run_number }}" \
+            --notes "Built by the beehive factory." || \
+          gh release upload "apk-${{ github.run_number }}" %s.apk --clobber
+""" % (dest_name, dest_name, dest_name, dest_name)
+    return {
+        "app/settings.gradle.kts": settings,
+        "app/build.gradle.kts": build,
+        "app/src/main/AndroidManifest.xml": manifest,
+        f"app/src/main/java/{pkg_path}/MainActivity.kt": main_activity,
+        ".github/workflows/apk.yml": workflow,
+    }
+
 
 def main():
     pat = os.environ.get("BEEHIVE_GITHUB_TOKEN", "")
@@ -83,6 +201,11 @@ def main():
                 print(f"repo {repo} ready (HTTP {code})")
             for name, content in files.items():
                 put_file(repo, name, content, pat, "beehive: build from issue #" + issue)
+            if status["type"] == "android-apk" and "MainActivity.kt" in files:
+                for name, content in apk_project_files(dest_name, files["MainActivity.kt"]).items():
+                    put_file(repo, name, content, pat, "beehive: APK packaging from issue #" + issue)
+                lines.append("APK packaging workflow pushed; the target repo "
+                             "compiles and releases the APK asset.")
             if status["type"] == "web":
                 code, data = api("POST", f"/repos/{repo}/pages", pat,
                                  {"source": {"branch": "main", "path": "/"}})
