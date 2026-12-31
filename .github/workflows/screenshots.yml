@@ -49,12 +49,15 @@ jobs:
             sleep 8
             mkdir -p shots
             adb exec-out screencap -p > shots/01-chat.png
-            for page in "02-live 418" "03-projects 524" "04-settings 630"; do
-              set -- $page
-              adb shell input tap 150 $2
-              sleep 4
-              adb exec-out screencap -p > shots/$1.png
-            done
+            adb shell input tap 150 418
+            sleep 4
+            adb exec-out screencap -p > shots/02-live.png
+            adb shell input tap 150 524
+            sleep 4
+            adb exec-out screencap -p > shots/03-projects.png
+            adb shell input tap 150 630
+            sleep 4
+            adb exec-out screencap -p > shots/04-settings.png
             ls -la shots
 
       - name: Publish screenshots to release
