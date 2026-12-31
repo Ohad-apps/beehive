@@ -163,7 +163,7 @@ Rules: English only in UI and code. Web: write only index.html, style.css,
 app.js. Every id and function named in the plan must exist with that exact
 name; never call a function you did not define. No external libraries or
 CDNs. The whole app must fit its viewport without horizontal scrolling.
-Android: write only MainActivity.kt, programmatic UI, landscape.
+Android: write only MainActivity.kt in the workspace root (no app/ folder, no gradle files, no manifest; the factory packages the APK), programmatic UI, landscape. AndroidX/AppCompat/Compose/material dependencies are provided by the factory packaging.
 Run node --check app.js before finishing (web). Do not stop until the
 acceptance checks in the plan pass."""
 
