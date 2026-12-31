@@ -36,7 +36,7 @@ MAX_FILE_BYTES = 600_000
 PROVIDER_ID = "nvidia-build"
 NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_STEPS = 40
-REPAIR_STEPS = 20
+REPAIR_STEPS = 40
 DEFAULT_TIMEOUT_S = 30 * 60
 SILENCE_S = 600  # OpenCode emits events per step, not per token;
 # a long Nemotron generation is silent between step events
