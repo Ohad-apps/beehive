@@ -163,8 +163,10 @@ def validate_workspace(workspace):
                      if c.is_file() and not c.is_symlink()
                      and CONTEXT_DIR not in c.parts
                      and c.stat().st_size <= MAX_FILE_BYTES]
-            if len(cands) == 1:
-                print(f"critic: rescued {name} from {cands[0].relative_to(ws)}", flush=True)
+            if cands:
+                cands.sort(key=lambda c: c.stat().st_mtime, reverse=True)
+                print(f"critic: rescued {name} from {cands[0].relative_to(ws)} "
+                      f"({len(cands)} candidate(s), newest wins)", flush=True)
                 files[name] = cands[0].read_text(errors="replace")
             else:
                 listing = ", ".join(sorted(str(c.relative_to(ws)) for c in ws.rglob("*") if c.is_file())[:20])
