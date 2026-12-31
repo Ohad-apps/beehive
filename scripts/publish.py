@@ -215,8 +215,22 @@ def main():
             for name, content in files.items():
                 put_file(repo, name, content, pat, "beehive: build from issue #" + issue)
             if status["type"] == "android-apk" and "MainActivity.kt" in files:
-                for name, content in apk_project_files(dest_name, files["MainActivity.kt"]).items():
+                pkg_files = apk_project_files(dest_name, files["MainActivity.kt"])
+                for name, content in pkg_files.items():
                     put_file(repo, name, content, pat, "beehive: APK packaging from issue #" + issue)
+                # Remove stale MainActivity.kt copies from earlier builds at
+                # other package paths; Gradle compiles every source file and
+                # a stale broken copy fails the APK build.
+                keep = {n for n in pkg_files if n.endswith("MainActivity.kt")}
+                code, tree = api("GET", f"/repos/{repo}/git/trees/main?recursive=1", pat)
+                if code == 200:
+                    for entry in tree.get("tree", []):
+                        path = entry.get("path", "")
+                        if path.endswith("MainActivity.kt") and path not in keep and path != "MainActivity.kt":
+                            dcode, ddata = api("DELETE", f"/repos/{repo}/contents/{path}", pat,
+                                               {"message": "beehive: remove stale MainActivity.kt",
+                                                "branch": "main", "sha": entry.get("sha")})
+                            print(f"stale {path} delete HTTP {dcode}")
                 lines.append("APK packaging workflow pushed; the target repo "
                              "compiles and releases the APK asset.")
             if status["type"] == "web":
