@@ -1,0 +1,59 @@
+name: beehive factory
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: read
+jobs:
+  build:
+    # Gate: only ohadiyy, only [beehive] issues. No GitHub token here.
+    if: github.event.issue.user.login == 'ohadiyy' && startsWith(github.event.issue.title, '[beehive]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: dry tests
+        run: python3 scripts/test_factory.py
+      - name: install OpenCode (programmer bee, build job only)
+        run: |
+          npm install -g opencode-ai@1.19.6
+          opencode --version
+      - name: visual QA deps (headless Chromium)
+        run: |
+          pip install --quiet playwright
+          playwright install --with-deps chromium
+      - name: designer, engineer, programmer, critic bees
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: python3 scripts/factory.py
+      - name: upload build output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: beehive-out
+          path: out/
+          if-no-files-found: ignore
+  publish:
+    # Only job with GitHub tokens. No model calls, generated code is
+    # pushed as text and never executed here.
+    needs: build
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: beehive-out
+          path: out
+      - name: publish and report
+        env:
+          BEEHIVE_GITHUB_TOKEN: ${{ secrets.BEEHIVE_GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: python3 scripts/publish.py
