@@ -2,7 +2,7 @@
 """Dry tests: issue parsing, gates, programmer isolation, continuation."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
-import factory, gates, programmer
+import factory, gates, programmer, ratelimit
 
 # issue parsing
 typ, kind, name = factory.parse_issue("[beehive] clock", "Type: web\nDestination: new:my-clock\n\nBuild a clock.")
@@ -48,5 +48,28 @@ bee._once = fake_once
 os.environ.setdefault("NVIDIA_API_KEY", "test")
 assert bee.call("sys", "user") == "part one part two"
 assert "thinking one" in factory.status["bees"]["designer"]["thinking"]
+
+# rate limiter: 40/minute shared window, queue-and-wait, never drop.
+# 45 requests needed -> 40 go out, the rest wait for the next minute,
+# all 45 complete, peak stays 40.
+assert ratelimit.MAX_PER_MINUTE == 40
+assert factory.LIMITER.limit == 40
+clock = {"t": 1000.0}
+lim = ratelimit.RateLimiter(
+    now=lambda: clock["t"],
+    sleep=lambda s: clock.__setitem__("t", clock["t"] + s))
+waits = [lim.acquire(f"req-{i}") for i in range(45)]
+assert waits[:40] == [0.0] * 40, waits
+assert waits[40] > 0 and waits[41:] == [0.0] * 4, waits
+assert lim.total == 45, lim.total  # nothing dropped or economized
+assert lim.peak_per_minute == 40, lim.peak_per_minute
+snap = lim.snapshot()
+assert snap["limit_per_minute"] == 40 and snap["requests_total"] == 45
+assert snap["peak_per_minute"] == 40 and snap["queued_wait_s"] > 0
+# programmer proxy config points OpenCode at the local limiter proxy
+proxy_cfg = programmer.make_config(factory.ULTRA,
+                                   base_url="http://127.0.0.1:9/v1")
+assert proxy_cfg["provider"][programmer.PROVIDER_ID]["options"]["baseURL"] \
+    == "http://127.0.0.1:9/v1"
 
 print("all beehive dry tests passed")
