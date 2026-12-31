@@ -257,7 +257,7 @@ def run_opencode(prompt, workspace, model, api_key,
                  binary="opencode", log=print, limiter=None):
     """One bounded OpenCode run. Returns stats dict; raises on
     timeout/silence/nonzero exit with the tail of the log."""
-    ws = Path(workspace)
+    ws = Path(workspace).resolve()
     ws.mkdir(parents=True, exist_ok=True)
     home = ws.parent / "opencode-home"
     home.mkdir(parents=True, exist_ok=True)
