@@ -18,6 +18,13 @@ jobs:
         run: |
           npm install -g opencode-ai@1.19.6
           opencode --version
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
       - name: visual QA deps (headless Chromium)
         run: |
           pip install --quiet playwright
