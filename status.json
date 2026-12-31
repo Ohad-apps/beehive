@@ -1,1 +1,39 @@
-{"issue": null, "title": "", "type": "web", "destination": "", "bees": {"designer": {"state": "waiting", "seconds": 0, "thinking": ""}, "engineer": {"state": "waiting", "seconds": 0, "thinking": ""}, "programmer": {"state": "waiting", "seconds": 0, "thinking": ""}, "critic": {"state": "waiting", "seconds": 0, "thinking": ""}}, "result": "no build yet", "judge": "", "fallbacks": []}
+{
+ "issue": 1,
+ "title": "[beehive] Fish Growth Game",
+ "type": "android-apk",
+ "destination": "new:fih",
+ "bees": {
+  "designer": {
+   "state": "done",
+   "seconds": 37.9,
+   "thinking": "The user wants a detailed design spec for a Fish Growth Game Android APK. This is a comprehensive game design document request. I need to create a concrete design spec covering all screens, layout, visual language, controls, interactions, states, and what must be visible without scrolling.\n\nLet me organize this systematically:\n\n1. **Screens & Flow** - Boot, Main Menu, Gameplay, Game Over, Pause Overlay, Settings Overlay\n2. **Visual Language** - Colors, typography, spacing\n3. **Layout & Hierarchy** - Exact regions for each screen\n4. **Controls & Interactions** - Every control and what it does\n5. **States** - Empty, loading, error states\n6. **Above-the-fold** - What must be visible without scrolling\n\nI'll be very specific with measurements in dp, hex colors, font sizes, etc. since this is for a Samsung Tab S8+ (2800\u00d71752 @ 120 Hz, landscape-only)."
+  },
+  "engineer": {
+   "state": "done",
+   "seconds": 57.3,
+   "thinking": "The user wants a build plan for an Android APK game based on the detailed design spec. They specified the output should be in English with file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. For android-apk, the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\n\nWait, but the design spec says \"Engine: Godot 4.3 (GDScript), GLES3 renderer.\" That's contradictory. The product request says Type: android-apk, Destination: new:fih. The design spec mentions Godot. However, the instruction says \"For android-apk the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\" So we must output a plan for a single MainActivity.kt Android app, not Godot. The design spec might be a reference but we must adapt to the constraint: one MainActivity.kt, programmatic UI (using Android Views), no Compose, no AndroidX (so use framework classes only). But AndroidX is standard now; \"no AndroidX\" means we cannot use androidx libraries, only android.* packages. That's tricky but doable.\n\nWe need to produce a build plan, not code. The plan should include file structure (just MainActivity.kt), element IDs (for views), functions and their contracts, data model, implementation order, edge cases, acceptance checks.\n\nWe must not write code, only the plan.\n\nLet's analyze the requirements and map to a single Activity with custom Views.\n\nThe game is a top-down 2D endless survival game. We'll need a custom GameView (extends View) for rendering game loop, handling touch input for virtual joystick, gamepad input, etc. HUD elements can be drawn in the same view or separate Views. Since it's a single Activity, we can have a FrameLayout containing GameView and overlay Views for menus (Pause, Settings, Game Over, Main Menu). But the spec says screens: Boot \u2192 Main Menu \u2192 Gameplay \u2192 Game Over \u2192 Main Menu. Overlays: Pause, Settings. We can manage visibility of different View groups.\n"
+  },
+  "programmer": {
+   "state": "failed",
+   "seconds": 0,
+   "thinking": ""
+  },
+  "critic": {
+   "state": "failed",
+   "seconds": 0,
+   "thinking": ""
+  }
+ },
+ "result": "failed: opencode exited 1: \u001b[91m\u001b[1mError: \u001b[0mFailed to change directory to out/workspace",
+ "judge": "",
+ "fallbacks": [],
+ "started": 1798727650,
+ "rate": {
+  "limit_per_minute": 40,
+  "requests_total": 2,
+  "peak_per_minute": 2,
+  "queued_wait_s": 0.0,
+  "in_window_now": 1
+ }
+}
