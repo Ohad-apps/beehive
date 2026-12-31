@@ -143,8 +143,9 @@ def validate_workspace(workspace):
         if entry.name in (".opencode",) and entry.is_dir():
             continue
         if entry.name not in ALLOWED_FILES:
-            problems.append(
-                f"opencode wrote non-allowlisted path: {entry.name}")
+            # Extra paths are never published (only allowlisted files are);
+            # warn instead of failing, the rescue below finds the real file.
+            print(f"critic: ignoring non-allowlisted path {entry.name}", flush=True)
             continue
         if entry.is_symlink() or not entry.is_file():
             problems.append(f"opencode output is not a plain file: "
