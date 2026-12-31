@@ -240,6 +240,10 @@ def main():
 
     def critic_round():
         problems, files = programmer.validate_workspace(ws)
+        if typ == "android-apk" and not problems and "MainActivity.kt" in files:
+            log("critic bee: compiling APK with factory packaging template...")
+            problems += gates.apk_compile_gate(dest_name, files["MainActivity.kt"])
+            log("critic bee: APK compile " + ("passed" if not problems else "FAILED"))
         if typ == "web" and not problems:
             problems += gates.static_gates(files)
             if not problems:
@@ -257,8 +261,10 @@ def main():
                 problems = ["visual judge FAIL: " + verdict[:800]]
             elif not judged:
                 status["judge"] = "skipped-503-unjudged: " + verdict[:500]
-        if problems:
-            log("critic bee: defects found, one focused repair round:")
+        for repair_round in range(3):
+            if not problems:
+                break
+            log(f"critic bee: defects found, focused repair round {repair_round + 1}/3:")
             for p in problems: log("  -", p)
             repair = (PROGRAMMER_PROMPT + "\n\nThe critic bee found these "
                       "defects. Fix exactly these, keep everything else:\n- "
