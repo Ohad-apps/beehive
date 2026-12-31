@@ -17,6 +17,14 @@ jobs:
         run: |
           curl -sL -o beehive.apk https://github.com/Ohad-apps/beehive/releases/download/apk-16/beehive.apk
           ls -la beehive.apk
+          cat > tap.py <<'PYEOF'
+          import re, sys
+          label = sys.argv[1]
+          xml = open("ui.xml", encoding="utf-8", errors="ignore").read()
+          m = re.search(r'text="' + re.escape(label) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+          if m:
+              print((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+          PYEOF
 
       - name: Enable KVM
         run: |
@@ -41,23 +49,12 @@ jobs:
             sleep 8
             mkdir -p shots
             adb exec-out screencap -p > shots/01-chat.png
-            tap_label() {
-              adb shell uiautomator dump /sdcard/ui.xml >/dev/null
-              adb pull /sdcard/ui.xml ui.xml >/dev/null
-              python3 - "$1" <<'PY'
-            import re, sys
-            label = sys.argv[1]
-            xml = open("ui.xml", encoding="utf-8", errors="ignore").read()
-            for m in re.finditer(r'text="' + re.escape(label) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml):
-                x = (int(m.group(1)) + int(m.group(3))) // 2
-                y = (int(m.group(2)) + int(m.group(4))) // 2
-                print(f"{x} {y}")
-                break
-            PY
-            }
-            for page in "Live 02-live" "Projects 03-projects" "Settings 04-settings"; do
+            for page in "Live 02-live 338" "Projects 03-projects 438" "Settings 04-settings 538"; do
               set -- $page
-              coords=$(tap_label "$1")
+              adb shell uiautomator dump /sdcard/ui.xml
+              adb pull /sdcard/ui.xml ui.xml
+              coords=$(python3 tap.py "$1")
+              if [ -z "$coords" ]; then coords="150 $3"; fi
               echo "tapping $1 at $coords"
               adb shell input tap $coords
               sleep 4
@@ -66,8 +63,10 @@ jobs:
             ls -la shots
 
       - name: Publish screenshots to release
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -la shots
           gh release delete screenshots --repo Ohad-apps/beehive --yes --cleanup-tag || true
           gh release create screenshots --repo Ohad-apps/beehive --title "Emulator screenshots" --notes "Captured in Android emulator, landscape 2560x1600." shots/*.png
