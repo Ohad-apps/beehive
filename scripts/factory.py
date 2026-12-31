@@ -10,7 +10,7 @@ import base64, json, os, re, sys, time, urllib.request, urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import gates, programmer
+import gates, programmer, ratelimit
 
 ULTRA = "nvidia/nemotron-3-ultra-550b-a55b"
 SUPER = "nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -18,14 +18,24 @@ API = "https://integrate.api.nvidia.com/v1/chat/completions"
 OUT = Path(os.environ.get("BEEHIVE_OUT", "out"))
 THINK_CAP = 2000  # chars of thinking kept per bee for status/comments
 
+# Shared NVIDIA rate limiter for the whole run: 40 requests/minute,
+# queue-and-wait, never drop (see ratelimit.py). Every bee, retry,
+# continuation, fallback, visual-judge and programmer (proxy) call
+# acquires a slot here before touching NVIDIA.
+LIMITER = ratelimit.RateLimiter(log=lambda *a: print(*a, flush=True))
+
 status = {"issue": None, "title": "", "type": "web", "destination": "",
           "bees": {b: {"state": "waiting", "seconds": 0, "thinking": ""}
                    for b in ("designer", "engineer", "programmer", "critic")},
-          "result": "", "judge": "", "fallbacks": [], "started": int(time.time())}
+          "result": "", "judge": "", "fallbacks": [], "started": int(time.time()),
+          "rate": {"limit_per_minute": ratelimit.MAX_PER_MINUTE,
+                   "requests_total": 0, "peak_per_minute": 0,
+                   "queued_wait_s": 0.0}}
 
 def log(*a): print(*a, flush=True)
 
 def save_status():
+    status["rate"] = LIMITER.snapshot()
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "status.json").write_text(json.dumps(status, indent=1))
 
@@ -79,6 +89,7 @@ class Bee:
     def _once(self, messages, max_tokens):
         last = None
         for attempt in range(3):
+            LIMITER.acquire(f"{self.name} bee")  # queues, never drops
             try:
                 body = {"model": self.model, "messages": messages,
                         "max_tokens": max_tokens, "temperature": 0.4,
@@ -166,6 +177,7 @@ def visual_judge(shot, design):
     req = urllib.request.Request(API, data=json.dumps(body).encode(),
         headers={"Authorization": "Bearer " + os.environ["NVIDIA_API_KEY"],
                  "Content-Type": "application/json"})
+    LIMITER.acquire("critic bee visual judge")  # queues, never drops
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
             data = json.load(r)
@@ -212,7 +224,8 @@ def main():
     def program(prompt=PROGRAMMER_PROMPT, steps=programmer.DEFAULT_STEPS, session=None):
         stats = programmer.run_opencode(prompt, ws, ULTRA,
                                         os.environ["NVIDIA_API_KEY"],
-                                        steps=steps, session_id=session, log=log)
+                                        steps=steps, session_id=session, log=log,
+                                        limiter=LIMITER)
         status["bees"]["programmer"]["thinking"] = (
             f"reasoning chars: {stats.get('reasoning_chars', 0)}, "
             f"steps: {stats.get('steps', 0)}")
@@ -279,7 +292,10 @@ def main():
         raise SystemExit("critic bee failed the build: " + "; ".join(problems))
     status["result"] = "built, ready to publish"
     save_status()
-    log("beehive build OK, ready for publish job")
+    log(f"beehive build OK, ready for publish job "
+        f"(NVIDIA requests: {status['rate']['requests_total']}, "
+        f"peak {status['rate']['peak_per_minute']}/min, "
+        f"queued wait {status['rate']['queued_wait_s']}s)")
 
 if __name__ == "__main__":
     main()
