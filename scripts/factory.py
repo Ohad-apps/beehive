@@ -163,7 +163,7 @@ Rules: English only in UI and code. Web: write only index.html, style.css,
 app.js. Every id and function named in the plan must exist with that exact
 name; never call a function you did not define. No external libraries or
 CDNs. The whole app must fit its viewport without horizontal scrolling.
-Android: write only MainActivity.kt in the workspace root (no app/ folder, no gradle files, no manifest; the factory packages the APK), programmatic UI, landscape. AndroidX/AppCompat/Compose/material dependencies are provided by the factory packaging.
+Android: write only MainActivity.kt in the workspace root (no app/ folder, no gradle files, no manifest; the factory packages the APK and compile-checks it, feeding compiler errors back for repair). Use plain android.app.Activity + custom android.view.View with Canvas drawing and programmatic UI. Do NOT use Compose. Every import must be exact; use Float literals (1f) where Float is expected. Landscape.
 Run node --check app.js before finishing (web). Do not stop until the
 acceptance checks in the plan pass."""
 
@@ -261,10 +261,10 @@ def main():
                 problems = ["visual judge FAIL: " + verdict[:800]]
             elif not judged:
                 status["judge"] = "skipped-503-unjudged: " + verdict[:500]
-        for repair_round in range(3):
+        for repair_round in range(6):
             if not problems:
                 break
-            log(f"critic bee: defects found, focused repair round {repair_round + 1}/3:")
+            log(f"critic bee: defects found, focused repair round {repair_round + 1}/6:")
             for p in problems: log("  -", p)
             repair = (PROGRAMMER_PROMPT + "\n\nThe critic bee found these "
                       "defects. Fix exactly these, keep everything else:\n- "
