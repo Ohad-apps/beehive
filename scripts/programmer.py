@@ -18,12 +18,16 @@ OpenCode headless (docs opencode.ai/v1): `opencode run --auto
 OpenAI-compatible provider via opencode.json `provider` +
 `@ai-sdk/openai-compatible`, apiKey from `{env:NVIDIA_API_KEY}`.
 """
+import http.server
 import json
 import os
 import select
 import signal
 import subprocess
+import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ALLOWED_FILES = ("index.html", "style.css", "app.js")
@@ -43,7 +47,7 @@ REASONING_BUDGET = 16384  # high thinking, max budget
 OUTPUT_LIMIT = 32768
 
 
-def make_config(model, steps=DEFAULT_STEPS):
+def make_config(model, steps=DEFAULT_STEPS, base_url=NVIDIA_BASE_URL):
     """opencode.json (V1 format) for the isolated builder."""
     edit = {"*": "deny"}
     read = {"*": "deny", "context/*": "allow",
@@ -64,7 +68,7 @@ def make_config(model, steps=DEFAULT_STEPS):
                 "npm": "@ai-sdk/openai-compatible",
                 "name": "NVIDIA Beehive",
                 "options": {
-                    "baseURL": NVIDIA_BASE_URL,
+                    "baseURL": base_url,
                     "apiKey": "{env:NVIDIA_API_KEY}",
                 },
                 "models": {model: {
@@ -164,10 +168,93 @@ def parse_event(line):
         return None
 
 
+class _RateLimitProxy:
+    """Localhost proxy between OpenCode and NVIDIA.
+
+    OpenCode makes its own model requests, so the shared run limiter
+    cannot wrap them from outside. Every request OpenCode sends goes
+    through here first: acquire() queues it when the 40/minute window
+    is full (wait, never drop), then it is forwarded with the real key.
+    OpenCode itself only ever sees a dummy key and a localhost URL.
+    """
+
+    def __init__(self, api_key, limiter, log=print):
+        self.api_key, self.limiter, self.log = api_key, limiter, log
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.0"  # close per request, stream body
+
+            def log_message(self, *a):
+                pass
+
+            def _forward(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else None
+                outer.limiter.acquire("programmer bee")  # queue, never drop
+                path = self.path
+                if path.startswith("/v1/"):
+                    path = path[3:]
+                req = urllib.request.Request(
+                    NVIDIA_BASE_URL + path, data=body, method=self.command,
+                    headers={"Authorization": "Bearer " + outer.api_key,
+                             "Content-Type": self.headers.get(
+                                 "Content-Type", "application/json"),
+                             "Accept": self.headers.get("Accept", "*/*")})
+                try:
+                    resp = urllib.request.urlopen(req, timeout=900)
+                    code, headers, stream = resp.status, resp.headers, resp
+                except urllib.error.HTTPError as e:
+                    code, headers, stream = e.code, e.headers, e
+                except Exception as e:
+                    payload = json.dumps(
+                        {"error": f"proxy upstream failed: {e}"}).encode()
+                    self.send_response(502)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                self.send_response(code)
+                ctype = headers.get("Content-Type") if headers else None
+                if ctype:
+                    self.send_header("Content-Type", ctype)
+                self.end_headers()
+                while True:
+                    chunk = stream.read(8192)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+
+            do_GET = _forward
+            do_POST = _forward
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_address[1]
+        self.thread = threading.Thread(target=self.server.serve_forever,
+                                       daemon=True)
+
+    @property
+    def base_url(self):
+        return f"http://127.0.0.1:{self.port}/v1"
+
+    def __enter__(self):
+        self.thread.start()
+        self.log(f"programmer bee: NVIDIA calls via rate-limit proxy "
+                 f"{self.base_url} (shared 40/min, queue never drop)")
+        return self
+
+    def __exit__(self, *exc):
+        self.server.shutdown()
+        self.server.server_close()
+        return False
+
+
 def run_opencode(prompt, workspace, model, api_key,
                  steps=DEFAULT_STEPS, timeout_s=DEFAULT_TIMEOUT_S,
                  silence_s=SILENCE_S, session_id=None,
-                 binary="opencode", log=print):
+                 binary="opencode", log=print, limiter=None):
     """One bounded OpenCode run. Returns stats dict; raises on
     timeout/silence/nonzero exit with the tail of the log."""
     ws = Path(workspace)
@@ -175,8 +262,16 @@ def run_opencode(prompt, workspace, model, api_key,
     home = ws.parent / "opencode-home"
     home.mkdir(parents=True, exist_ok=True)
     config_path = home / "opencode.json"
-    config_path.write_text(json.dumps(make_config(model, steps), indent=1))
-    env = scrubbed_env(api_key, home, config_path)
+    proxy = _RateLimitProxy(api_key, limiter, log=log) if limiter else None
+    if proxy:
+        proxy.__enter__()
+        # OpenCode gets a dummy key; the proxy holds the real one.
+        config_path.write_text(json.dumps(
+            make_config(model, steps, base_url=proxy.base_url), indent=1))
+        env = scrubbed_env("beehive-proxy-dummy", home, config_path)
+    else:
+        config_path.write_text(json.dumps(make_config(model, steps), indent=1))
+        env = scrubbed_env(api_key, home, config_path)
     cmd = [binary, "run", "--auto", "--format", "json",
            "--dir", str(ws), "-m", f"{PROVIDER_ID}/{model}",
            "--agent", "build"]
@@ -222,8 +317,12 @@ def run_opencode(prompt, workspace, model, api_key,
             os.killpg(proc.pid, signal.SIGKILL)
         except Exception:
             pass
+        if proxy:
+            proxy.__exit__()
         e.stats = stats  # caller counts steps + may visibly fall back
         raise
+    if proxy:
+        proxy.__exit__()
     stats["seconds"] = round(time.time() - start, 1)
     stats["returncode"] = proc.returncode
     if proc.returncode != 0:
