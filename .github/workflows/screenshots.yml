@@ -49,16 +49,11 @@ jobs:
             sleep 8
             mkdir -p shots
             adb exec-out screencap -p > shots/01-chat.png
-            for page in "Live 02-live 338" "Projects 03-projects 438" "Settings 04-settings 538"; do
+            for page in "02-live 418" "03-projects 524" "04-settings 630"; do
               set -- $page
-              adb shell uiautomator dump /sdcard/ui.xml
-              adb pull /sdcard/ui.xml ui.xml
-              coords=$(python3 tap.py "$1")
-              if [ -z "$coords" ]; then coords="150 $3"; fi
-              echo "tapping $1 at $coords"
-              adb shell input tap $coords
+              adb shell input tap 150 $2
               sleep 4
-              adb exec-out screencap -p > shots/$2.png
+              adb exec-out screencap -p > shots/$1.png
             done
             ls -la shots
 
