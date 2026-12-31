@@ -271,8 +271,11 @@ def main():
                       + "\n- ".join(problems))
             # Resume the same OpenCode session when possible: continue,
             # do not restart from scratch.
-            program(prompt=repair, steps=programmer.REPAIR_STEPS,
-                    session=stats.get("session_id"))
+            try:
+                program(prompt=repair, steps=programmer.REPAIR_STEPS,
+                        session=stats.get("session_id"))
+            except Exception as e:
+                log(f"critic bee: repair round errored ({str(e)[:200]}), re-checking workspace")
             problems, files = critic_round()
             if typ == "web" and not problems and judged:
                 verdict, judged2 = visual_judge(OUT / "screenshot.jpg", design)
