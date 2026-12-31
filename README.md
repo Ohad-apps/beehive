@@ -59,7 +59,7 @@ Pages, and comments the result on the issue.
 ## Get the app
 
 Download the APK from the
-[latest release](https://github.com/Ohad-apps/beehive/releases/download/apk-16/beehive.apk)
+[latest release](https://github.com/Ohad-apps/beehive/releases/latest)
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
 
@@ -107,6 +107,42 @@ Destination: new:<repo-name>
 There is no folder option. APK output only when the issue explicitly
 says `Type: android-apk`.
 
+## Self-host your own beehive
+
+Beehive is free to use, copy and modify under the MIT license (keep the
+credit). To run your own hive:
+
+1. **Fork this repo, or use it as a template** ("Use this template" if
+   shown, otherwise Fork). A fork/template copy gets the **code only**:
+   no secrets, no API keys, no tokens and no quota are ever copied.
+   Everything below is yours to create.
+2. **Point it at yourself.** Search the repo for `Ohad-apps` and
+   `ohadiyy` and replace them with your own organization/account and
+   GitHub login. The important spots: `REPO` in
+   `app/src/main/java/com/ohadapps/beehive/Api.kt` (which repo the app
+   talks to) and the author gate in `.github/workflows/factory.yml`
+   (only your issues may trigger builds and spend your quota).
+3. **Enable Actions** in your repo (Actions tab), and make sure GitHub
+   Pages is available on your account/organization for published apps.
+4. **Add your own secrets** under Settings -> Secrets and variables ->
+   Actions (or as organization secrets):
+   - `NVIDIA_API_KEY`: your NVIDIA key, used by every bee.
+   - `BEEHIVE_GITHUB_TOKEN`: a token that can create repositories and
+     push contents/Pages under your account/organization. Only the
+     publish job uses it.
+5. **Build the app.** Pushing to `main` runs the app workflow, which
+   publishes `beehive.apk` as a release asset in your repo. Install it
+   on your tablet. (The APK from this repo points at this repo, so
+   self-hosters should build their own after step 2.)
+6. **Enter your keys in the app Settings**: your NVIDIA API key for
+   the planning chat, and a fine-grained GitHub token scoped to your
+   beehive repo only, Issues + Actions read/write, short expiry.
+7. Plan something in Chat, approve the drafted issue, and watch the
+   bees on the Live page.
+
+Your keys, your quota, your repos: a self-hosted hive never touches
+the original author's accounts.
+
 ## Security model, honestly
 
 - Keys in the app live only in Android Keystore-backed encrypted
@@ -139,8 +175,15 @@ says `Type: android-apk`.
   the issue, status and Projects. Mechanical gates are always
   mandatory. An unjudged publish is not a quality signal.
 - No lessons are injected into any bee; the issue spec is the plan.
+- NVIDIA requests are rate-limited to 40/minute across the whole run
+  (every bee, retry, continuation and judge call shares one limiter;
+  the app chat self-limits to 20/minute). When the window is full,
+  requests queue and wait for the next minute: nothing is dropped,
+  skipped or economized to fit the rate. Peak rate is logged in
+  `status.json`.
 
 ## License
 
-No license file yet. The code is public to read and learn from; ask
-before reusing it commercially.
+MIT. Free to use, copy, modify and publish, including commercially,
+as long as the copyright and permission notice stay in the copies.
+See [LICENSE](LICENSE). Credit: Ohad (Ohad-apps).
