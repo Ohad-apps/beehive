@@ -130,7 +130,7 @@ def apk_compile_gate(dest_name, main_activity):
             errs = [l.strip() for l in out.splitlines() if l.strip().startswith("e: ")]
             if errs:
                 problems.append("MainActivity.kt does not compile. Fix every error "
-                                "(usually missing/wrong imports): " + " | ".join(errs[:25]))
+                                "(usually missing/wrong imports): " + " | ".join(errs[:60]))
             else:
                 tail = [l for l in out.splitlines() if l.strip()][-15:]
                 problems.append("APK compile failed: " + " | ".join(tail)[:1500])
