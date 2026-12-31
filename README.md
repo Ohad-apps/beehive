@@ -1,78 +1,146 @@
-# Beehive
+# 🐝 Beehive
 
-A bee-powered software factory plus a landscape tablet app. English only.
+A bee-powered software factory with a landscape tablet app. You plan in a
+chat on your tablet, approve a drafted GitHub issue, and a hive of AI
+agents ("bees") designs, engineers, programs and criticizes the app in
+GitHub Actions, then publishes it to its own repo with GitHub Pages.
 
-## How it works
+English only, everywhere: app, repo and agents.
 
-1. In the app, plan with the planning chat (Nemotron 3 Ultra, high thinking).
-2. Tap **Draft issue**, edit the draft, approve. The app opens a
-   `[beehive]` issue in this repo.
-3. The factory runs in GitHub Actions:
-   - **Designer bee** (Ultra, high thinking, max token budget) writes a
-     design spec.
-   - **Engineer bee** (Ultra, high thinking, max tokens) turns it into a
-     practical build plan.
-   - **Programmer bee** (OpenCode, Ultra, high thinking) builds the app
-     in an isolated workspace.
-   - **Critic bee** runs mechanical gates (syntax, undefined functions,
-     duplicate ids, Playwright screenshot + click test + overlap/layout
-     checks), then a visual judge (Nemotron 3.5 Super VL, because Ultra
-     is text-only) against the design spec. One focused repair round.
-4. The publish job creates or updates the target repo, enables GitHub
-   Pages, and comments the result on the issue.
+## Screenshots
 
-If a model output truncates, the bee continues from where it stopped
-(continuation calls) instead of restarting. The programmer repair round
-resumes the same OpenCode session. Thinking is logged visibly: capped
-excerpts in the run log, `status.json`, the issue report and the app
-Live page. Thinking counts as alive for the silence watchdog.
+| Chat | Live |
+| --- | --- |
+| ![Chat](docs/screenshots/01-chat.png) | ![Live](docs/screenshots/02-live.png) |
 
-Destination is a new named repo (`Destination: new:<name>`, created under
-Ohad-apps, built into its root, Pages enabled) or an existing repo root
-(`Destination: existing:<name>`). No folder option. APK output only when
-the issue explicitly says `Type: android-apk`.
+| Projects | Settings |
+| --- | --- |
+| ![Projects](docs/screenshots/03-projects.png) | ![Settings](docs/screenshots/04-settings.png) |
 
-Visual judge policy: if the judge returns 503, the build publishes anyway,
-clearly marked **unjudged** in the issue, status and Projects. Mechanical
-gates are always mandatory. An unjudged publish is not a quality signal.
+## The hive
 
-No lessons are injected into any bee. Model failure falls back visibly to
-Nemotron 3.5 Super VL; quality failure never triggers fallback.
+Every build runs through four bees, all on Nemotron 3 Ultra with high
+thinking and maximum token budgets. If a bee runs out of tokens
+mid-output, it continues from where it stopped instead of restarting.
+Each bee's thinking is logged visibly, so you can watch it work.
 
-## Security model
+1. **Designer bee** turns your issue into a design spec: layout, visual
+   language, screens, interactions.
+2. **Engineer bee** turns the design into a practical build plan: files,
+   structure, implementation steps, acceptance checks.
+3. **Programmer bee** builds it inside [OpenCode](https://opencode.ai),
+   isolated, with no GitHub token.
+4. **Critic bee** runs mechanical gates (syntax, undefined functions,
+   duplicate ids, Playwright screenshot + click test + overlap/layout
+   checks), then a visual judge (Nemotron 3.5 Super VL, because Ultra is
+   text-only) compares the result against the design spec. One focused
+   repair round, resuming the same OpenCode session.
 
-- Only issues authored by `ohadiyy` with a `[beehive]` title trigger a build.
-- The build job has only the NVIDIA key. The programmer bee runs in an
-  isolated workspace with a scrubbed environment: no GitHub token, edits
-  only the app files, no web access.
-- Only the publish job holds GitHub tokens. It makes no model calls and
-  pushes generated code as text; generated code never runs with secrets.
-- `BEEHIVE_GITHUB_TOKEN` is a repository secret used to create and push
-  target repos. The workflow token only updates this repo's
-  status/projects and comments on issues.
-- In the app, the NVIDIA key and GitHub token live only in Android
-  Keystore-backed encrypted storage. They are never logged, never put in
-  issues, and sent only to the NVIDIA and GitHub APIs. Settings explains
-  the recommended token: fine-grained, beehive repo only, Issues and
-  Actions read/write, short expiry.
-- No secrets appear in status files or issue comments.
+Then the publish job creates or updates the target repo, enables GitHub
+Pages, and comments the result on the issue.
 
-## App
+## Features
 
-`app/` is the Android app (Kotlin/Compose, landscape, yellow/black/grey)
-for the Samsung Tab S8+. CI builds the APK and publishes it as a release
-asset. First use: open Settings, paste the NVIDIA API key and a GitHub
-token, then plan in Chat.
+- **Planning chat** on the tablet, talking directly to Nemotron 3 Ultra.
+  Plan in any language; the drafted issue is always in English.
+- **Draft issue** panel: type (web / Android APK), destination (new repo
+  or existing repo root), fully editable. Nothing is sent until you
+  approve, and sending happens inside the app, no GitHub app needed.
+- **Live page**: watch each bee's state, elapsed time and thinking
+  excerpts, with Stop / Rerun.
+- **Projects page**: everything the hive published, with clear
+  **UNJUDGED** badges when the visual judge could not run.
+- **New repo as a first-class destination**: name it in the draft, the
+  factory checks availability, creates it, builds into its root and
+  enables Pages.
+- Visible failures, no silent fallbacks. Model failure falls back
+  visibly to Nemotron 3.5 Super VL; quality failure never does.
 
-## Issue format
+## Get the app
 
-Title: `[beehive] <name>`
+Download the APK from the
+[latest release](https://github.com/Ohad-apps/beehive/releases/download/apk-16/beehive.apk)
+and install it on an Android tablet. Beehive is landscape-only and
+designed for the Samsung Tab S8+, but any Android tablet should work.
 
-Body must contain:
+## Setup
 
-```
+You need two keys, entered once in the app's Settings page:
+
+1. **NVIDIA API key** for the planning chat. Get one at
+   [build.nvidia.com](https://build.nvidia.com). The factory itself uses
+   the `NVIDIA_API_KEY` secret of your GitHub organization or repo.
+2. **GitHub token** so the app can open issues and watch runs. Use a
+   fine-grained personal access token scoped to this repo only, with
+   **Issues: read/write** and **Actions: read/write**, and a short
+   expiry.
+
+One more secret, set once in this repo under
+**Settings → Secrets and variables → Actions**:
+
+3. **`BEEHIVE_GITHUB_TOKEN`**: a token that can create repositories and
+   push contents/Pages under your account or organization. Only the
+   publish job uses it. Without it, builds run and report, but
+   publishing stops with a clear message.
+
+## How to use
+
+1. Open **Chat**, start a new chat, and plan what you want to build.
+2. Tap **Draft issue**. Check the type, destination and spec, edit
+   anything, then approve. The app opens a `[beehive]` issue here.
+3. Watch the bees on the **Live** page. Stop or rerun from there.
+4. When it finishes, the issue gets a result comment and the project
+   appears under **Projects** with links to its repo and live site.
+
+Issue format, if you prefer writing one by hand:
+
+```text
+Title: [beehive] <name>
+
 Type: web
 Destination: new:<repo-name>
+
+<full product spec>
 ```
 
-then the full product spec.
+`Destination: existing:<repo-name>` builds into an existing repo root.
+There is no folder option. APK output only when the issue explicitly
+says `Type: android-apk`.
+
+## Security model, honestly
+
+- Keys in the app live only in Android Keystore-backed encrypted
+  storage, are masked in the UI, can be deleted in Settings, and are
+  sent only to the NVIDIA and GitHub APIs. They never appear in issues,
+  logs or status files.
+- Only issues authored by the repo owner (`ohadiyy` here; change the
+  gate if you fork) with a `[beehive]` title trigger a build. Strangers
+  cannot spend your quota.
+- The programmer bee runs isolated with a scrubbed environment: NVIDIA
+  key only, **no GitHub token**, edits only the app files, no web
+  access. Generated code never runs with secrets.
+- Only the publish job holds GitHub tokens, and it makes no model
+  calls; it pushes generated code as text.
+- **Limits**: `BEEHIVE_GITHUB_TOKEN` is powerful by necessity, because
+  creating repos is powerful. Scope it to the smallest account or
+  organization you can, give it a short expiry, and rotate it. The
+  app's token is narrower (one repo, Issues + Actions) but still treat
+  your tablet as holding real credentials. This is a personal factory,
+  not a hardened multi-tenant service.
+
+## Requirements and limits
+
+- An NVIDIA API key with access to Nemotron 3 Ultra and Nemotron 3.5
+  Super VL. Builds consume your NVIDIA quota; token budgets are set to
+  maximum on purpose.
+- A GitHub account or organization where Actions and Pages are enabled.
+- If NVIDIA's image safety screening is down, the visual judge returns
+  503. The build then publishes anyway, clearly marked **unjudged** in
+  the issue, status and Projects. Mechanical gates are always
+  mandatory. An unjudged publish is not a quality signal.
+- No lessons are injected into any bee; the issue spec is the plan.
+
+## License
+
+No license file yet. The code is public to read and learn from; ask
+before reusing it commercially.
