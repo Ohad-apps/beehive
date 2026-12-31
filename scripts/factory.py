@@ -207,8 +207,9 @@ def main():
     save_status()
     exists = repo_exists(dest_name)
     if dest_kind == "new" and exists is True:
-        raise SystemExit(f"destination repo Ohad-apps/{dest_name} already exists; "
-                         "pick another name or use Destination: existing:" + dest_name)
+        # Rerun of an already-published build: upgrade in place instead of
+        # failing, so the fix-and-rerun loop can converge.
+        log(f"warning: destination Ohad-apps/{dest_name} already exists; upgrading in place")
     if dest_kind == "existing" and exists is False:
         raise SystemExit(f"destination repo Ohad-apps/{dest_name} does not exist")
     log(f"beehive build: type={typ} destination={dest_kind}:{dest_name} issue=#{status['issue']}")
