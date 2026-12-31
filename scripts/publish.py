@@ -26,15 +26,20 @@ def api(method, path, token, body=None):
         return e.code, (json.loads(raw) if raw else {"message": str(e)})
 
 def put_file(repo, path, content, token, message):
-    status, existing = api("GET", f"/repos/{repo}/contents/{path}?ref=main", token)
-    body = {"message": message, "branch": "main",
-            "content": base64.b64encode(content.encode()).decode()}
-    if status == 200 and isinstance(existing, dict) and existing.get("sha"):
-        body["sha"] = existing["sha"]
-    status, data = api("PUT", f"/repos/{repo}/contents/{path}", token, body)
-    if status not in (200, 201):
+    for attempt in range(4):
+        status, existing = api("GET", f"/repos/{repo}/contents/{path}?ref=main", token)
+        body = {"message": message, "branch": "main",
+                "content": base64.b64encode(content.encode()).decode()}
+        if status == 200 and isinstance(existing, dict) and existing.get("sha"):
+            body["sha"] = existing["sha"]
+        status, data = api("PUT", f"/repos/{repo}/contents/{path}", token, body)
+        if status in (200, 201):
+            print(f"pushed {path} -> {repo}")
+            return
+        if status in (409, 422) and attempt < 3:
+            print(f"push {path} conflict HTTP {status}, retrying with fresh sha")
+            continue
         raise RuntimeError(f"push {path} to {repo} failed HTTP {status}: {data.get('message')}")
-    print(f"pushed {path} -> {repo}")
 
 def get_json_file(repo, path, token, default):
     status, data = api("GET", f"/repos/{repo}/contents/{path}?ref=main", token)
@@ -125,6 +130,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: true
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -165,13 +173,17 @@ def main():
     pat = os.environ.get("BEEHIVE_GITHUB_TOKEN", "")
     gh = os.environ.get("GITHUB_TOKEN", "")
     issue = os.environ.get("ISSUE_NUMBER", "")
-    status = json.loads((OUT / "status.json").read_text())
+    try:
+        status = json.loads((OUT / "status.json").read_text())
+    except Exception as e:
+        status = {"destination": "new:unknown", "type": "web", "bees": {},
+                  "result": f"build job produced no status.json ({e})"}
     dest_kind, dest_name = status["destination"].split(":", 1)
     repo = f"{ORG}/{dest_name}"
     unjudged = status.get("judge", "").startswith("skipped-503-unjudged")
     lines = [f"## Beehive report for issue #{issue}", ""]
     for bee in ("designer", "engineer", "programmer", "critic"):
-        b = status["bees"][bee]
+        b = status.get("bees", {}).get(bee, {"state": "unknown"})
         lines.append(f"- **{bee} bee**: {b['state']} ({b.get('seconds', 0)}s)")
         if b.get("thinking"):
             lines.append(f"  - thinking excerpt: {b['thinking'][:600]}")
