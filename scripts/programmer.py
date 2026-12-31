@@ -157,7 +157,17 @@ def validate_workspace(workspace):
         files[entry.name] = entry.read_text(errors="replace")
     for name in ALLOWED_FILES:
         if name not in files and not any(name in p for p in problems):
-            problems.append(f"opencode did not produce {name}")
+            # Rescue: builder sometimes writes the right file in a subfolder.
+            cands = [c for c in ws.rglob(name)
+                     if c.is_file() and not c.is_symlink()
+                     and CONTEXT_DIR not in c.parts
+                     and c.stat().st_size <= MAX_FILE_BYTES]
+            if len(cands) == 1:
+                print(f"critic: rescued {name} from {cands[0].relative_to(ws)}", flush=True)
+                files[name] = cands[0].read_text(errors="replace")
+            else:
+                listing = ", ".join(sorted(str(c.relative_to(ws)) for c in ws.rglob("*") if c.is_file())[:20])
+                problems.append(f"opencode did not produce {name} (workspace files: {listing})")
     return problems, files
 
 
