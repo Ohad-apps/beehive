@@ -1,6 +1,7 @@
 package com.ohadapps.beehive
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -70,6 +71,35 @@ class ApiException(message: String) : Exception(message)
 object Api {
 
     const val MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+
+    // NVIDIA allows 40 requests/minute on the account. The app chat
+    // self-limits to 20/minute, leaving headroom for a factory run
+    // sharing the same account. Policy: queue and wait, never drop
+    // or skip a message to fit the rate.
+    private const val CHAT_MAX_PER_MINUTE = 20
+    private const val CHAT_WINDOW_MS = 60_000L
+    private val chatRequestTimes = ArrayDeque<Long>()
+
+    private suspend fun acquireChatSlot() {
+        while (true) {
+            val waitMs = synchronized(chatRequestTimes) {
+                val now = System.currentTimeMillis()
+                while (chatRequestTimes.isNotEmpty() &&
+                    now - chatRequestTimes.first() >= CHAT_WINDOW_MS
+                ) {
+                    chatRequestTimes.removeFirst()
+                }
+                if (chatRequestTimes.size < CHAT_MAX_PER_MINUTE) {
+                    chatRequestTimes.addLast(now)
+                    0L
+                } else {
+                    CHAT_WINDOW_MS - (now - chatRequestTimes.first()) + 10L
+                }
+            }
+            if (waitMs <= 0L) return
+            delay(waitMs) // queued for the next minute, not dropped
+        }
+    }
     private const val NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
     private const val REPO = "Ohad-apps/beehive"
     private const val GITHUB_API = "https://api.github.com"
@@ -82,6 +112,7 @@ object Api {
         messages: List<ChatTurn>,
         temperature: Double = 0.6
     ): ChatReply = withContext(Dispatchers.IO) {
+        acquireChatSlot() // self-limit 20/min, queues instead of dropping
         val msgs = JSONArray()
         for (turn in messages) {
             msgs.put(
