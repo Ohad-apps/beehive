@@ -58,6 +58,11 @@ def repo_exists(name):
             return r.status == 200
     except urllib.error.HTTPError as e:
         if e.code == 404: return False
+        if e.code in (403, 429):
+            # Unauthenticated check hit GitHub rate limit: unknown, not fatal.
+            # Publish job re-checks with a token and fails visibly there.
+            print(f"warning: repo existence check rate-limited (HTTP {e.code}); continuing", flush=True)
+            return None
         raise
 
 class Bee:
@@ -199,11 +204,12 @@ def main():
     status["title"] = title
     typ, dest_kind, dest_name = parse_issue(title, body)
     status["type"], status["destination"] = typ, f"{dest_kind}:{dest_name}"
+    save_status()
     exists = repo_exists(dest_name)
-    if dest_kind == "new" and exists:
+    if dest_kind == "new" and exists is True:
         raise SystemExit(f"destination repo Ohad-apps/{dest_name} already exists; "
                          "pick another name or use Destination: existing:" + dest_name)
-    if dest_kind == "existing" and not exists:
+    if dest_kind == "existing" and exists is False:
         raise SystemExit(f"destination repo Ohad-apps/{dest_name} does not exist")
     log(f"beehive build: type={typ} destination={dest_kind}:{dest_name} issue=#{status['issue']}")
     save_status()
