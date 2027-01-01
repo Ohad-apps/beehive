@@ -36,7 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -63,6 +63,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,11 +76,10 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Yellow / black / grey identity in both themes. Flat colors only: no
-// gradients, no glow. The left rail stays black with yellow in light mode
-// too, so the hive still looks like the hive; the content area flips to a
-// warm off-white with a darker amber (bright #FFC400 text on white would
-// be unreadable, so light-mode yellow is deepened for contrast).
+// Dark-first black / yellow / grey, Gemini/Claude feel: true black
+// stage, one yellow accent, flat neutral surfaces. No gradients, no
+// glow, no card borders. Light stays secondary: the rail stays black
+// and yellow deepens to amber for contrast on white.
 data class BeePalette(
     val yellow: Color,
     val background: Color,
@@ -103,32 +104,32 @@ data class BeePalette(
 
 private val DarkPalette = BeePalette(
     yellow = Color(0xFFFFC400),
-    background = Color(0xFF0A0A0A),
-    panel = Color(0xFF141414),
-    panelAlt = Color(0xFF1E1E1E),
-    border = Color(0xFF2A2A2A),
-    text = Color(0xFFF2F2F2),
-    muted = Color(0xFF9E9E9E),
+    background = Color(0xFF000000),
+    panel = Color(0xFF131314),
+    panelAlt = Color(0xFF1E1F20),
+    border = Color(0xFF2E2F30),
+    text = Color(0xFFF5F5F4),
+    muted = Color(0xFFA8A8A6),
     red = Color(0xFFE57373),
     green = Color(0xFF7BC47F),
     onYellow = Color.Black,
     onYellowMuted = Color(0xFF5A4500),
-    pickBg = Color(0xFF2A2200),
+    pickBg = Color(0xFF2B2408),
     codeBg = Color(0xFF0A0A0A),
-    railBg = Color(0xFF111111),
+    railBg = Color(0xFF000000),
     railText = Color(0xFFF2F2F2),
     railMuted = Color(0xFF9E9E9E),
-    railSelected = Color(0xFF1E1E1E),
-    disabledContainer = Color(0xFF3A3200),
+    railSelected = Color(0xFF1E1F20),
+    disabledContainer = Color(0xFF2E2A18),
     isLight = false
 )
 
 private val LightPalette = BeePalette(
     yellow = Color(0xFF96600A),
-    background = Color(0xFFF7F5EF),
+    background = Color(0xFFFAFAF9),
     panel = Color(0xFFFFFFFF),
-    panelAlt = Color(0xFFEFECE4),
-    border = Color(0xFFDAD3C2),
+    panelAlt = Color(0xFFF0F0EE),
+    border = Color(0xFFE3E3DF),
     text = Color(0xFF161616),
     muted = Color(0xFF595959),
     red = Color(0xFFB3261E),
@@ -137,11 +138,11 @@ private val LightPalette = BeePalette(
     onYellowMuted = Color(0xFFFFE9B8),
     pickBg = Color(0xFFFFF3D6),
     codeBg = Color(0xFFEFE9DC),
-    railBg = Color(0xFF111111),
+    railBg = Color(0xFF0A0A0A),
     railText = Color(0xFFF2F2F2),
     railMuted = Color(0xFF9E9E9E),
-    railSelected = Color(0xFF1E1E1E),
-    disabledContainer = Color(0xFFE3DCC8),
+    railSelected = Color(0xFF1E1F20),
+    disabledContainer = Color(0xFFE8E4D8),
     isLight = true
 )
 
@@ -232,7 +233,49 @@ fun BeehiveTheme(
             onError = palette.onYellow
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val typography = Typography(
+        displayLarge = TextStyle(
+            fontFamily = FontFamily.Default,
+            fontWeight = FontWeight.Normal,
+            fontSize = 44.sp,
+            lineHeight = 52.sp,
+            letterSpacing = (-0.5).sp
+        ),
+        headlineMedium = TextStyle(
+            fontFamily = FontFamily.Default,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+            letterSpacing = (-0.3).sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = FontFamily.Default,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            lineHeight = 22.sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = FontFamily.Default,
+            fontSize = 16.sp,
+            lineHeight = 24.sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = FontFamily.Default,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = FontFamily.Default,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        )
+    )
+    MaterialTheme(
+        colorScheme = scheme,
+        typography = typography,
+        content = content
+    )
 }
 
 enum class Page(val label: String) {
@@ -284,7 +327,7 @@ fun BeehiveApp(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .padding(20.dp)
+                        .padding(start = 28.dp, end = 28.dp, top = 22.dp, bottom = 22.dp)
                 ) {
                     AnimatedContent(
                         targetState = page,
@@ -331,10 +374,10 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
     val palette = BeeThemeState.palette
     Column(
         modifier = Modifier
-            .width(156.dp)
+            .width(148.dp)
             .fillMaxHeight()
             .background(palette.railBg)
-            .padding(horizontal = 12.dp, vertical = 18.dp)
+            .padding(horizontal = 14.dp, vertical = 22.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             HexagonLogo(modifier = Modifier.size(30.dp), color = Color(0xFFFFC400))
@@ -346,13 +389,7 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
                 fontWeight = FontWeight.Bold
             )
         }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "bee software factory",
-            color = palette.railMuted,
-            fontSize = 11.sp
-        )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(36.dp))
         for (item in Page.entries) {
             NavItem(
                 label = item.label,
@@ -363,13 +400,13 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Text(
-            text = "Planning bee:\nNemotron 3 Ultra",
+            text = "Nemotron 3 Ultra",
             color = palette.railMuted,
             fontSize = 11.sp,
             lineHeight = 15.sp
         )
-        Spacer(Modifier.height(8.dp))
-        Text(text = "v0.3.3", color = palette.railMuted, fontSize = 11.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(text = "v0.4.0", color = palette.railMuted, fontSize = 11.sp)
     }
 }
 
@@ -383,7 +420,7 @@ private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit) {
             .heightIn(min = 48.dp)
             .background(
                 if (selected) palette.railSelected else Color.Transparent,
-                RoundedCornerShape(8.dp)
+                RoundedCornerShape(999.dp)
             )
             .semantics {
                 this.selected = selected
@@ -393,26 +430,25 @@ private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(vertical = 12.dp, horizontal = 10.dp),
+            .padding(vertical = 12.dp, horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .width(4.dp)
-                .height(20.dp)
+                .size(7.dp)
                 .background(
                     // Rail stays black in both themes, so the selected
                     // marker keeps the bright hive yellow.
-                    if (selected) Color(0xFFFFC400) else Color.Transparent,
-                    RoundedCornerShape(2.dp)
+                    if (selected) Color(0xFFFFC400) else palette.border,
+                    RoundedCornerShape(999.dp)
                 )
         )
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Text(
             text = label,
             color = if (selected) Color(0xFFFFC400) else palette.railText,
             fontSize = 16.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
     }
 }
@@ -454,9 +490,8 @@ fun Panel(
 ) {
     Column(
         modifier = modifier
-            .background(BeePanel, RoundedCornerShape(12.dp))
-            .border(1.dp, BeeBorder, RoundedCornerShape(12.dp))
-            .padding(16.dp)
+            .background(BeePanel, RoundedCornerShape(24.dp))
+            .padding(20.dp)
     ) {
         content()
     }
@@ -482,9 +517,9 @@ fun BeeButton(
             disabledContainerColor = BeeThemeState.palette.disabledContainer,
             disabledContentColor = BeeMuted
         ),
-        shape = RoundedCornerShape(8.dp)
+        shape = RoundedCornerShape(999.dp)
     ) {
-        Text(text = text, fontWeight = FontWeight.Bold)
+        Text(text = text, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -496,15 +531,20 @@ fun GhostButton(
     onClick: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    OutlinedButton(
+    Button(
         onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(8.dp),
-        border = ButtonDefaults.outlinedButtonBorder(enabled = enabled)
+        shape = RoundedCornerShape(999.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = BeePanelAlt,
+            contentColor = textColor,
+            disabledContainerColor = BeePanel,
+            disabledContentColor = BeeMuted
+        )
     ) {
         Text(text = text, color = if (enabled) textColor else BeeMuted)
     }
@@ -518,12 +558,7 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .heightIn(min = 48.dp)
             .background(
                 if (selected) BeeYellow else BeePanelAlt,
-                RoundedCornerShape(8.dp)
-            )
-            .border(
-                1.dp,
-                if (selected) BeeYellow else BeeBorder,
-                RoundedCornerShape(8.dp)
+                RoundedCornerShape(999.dp)
             )
             .semantics {
                 this.selected = selected
@@ -533,7 +568,7 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -555,13 +590,17 @@ fun PageTitle(title: String, subtitle: String) {
     Text(
         text = title,
         color = BeeText,
-        fontSize = 26.sp,
-        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.headlineMedium,
         modifier = Modifier.semantics { contentDescription = title }
     )
     if (subtitle.isNotBlank()) {
-        Spacer(Modifier.height(4.dp))
-        Text(text = subtitle, color = BeeMuted, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = subtitle,
+            color = BeeMuted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        )
     }
 }
 
@@ -591,7 +630,7 @@ fun SkeletonPanel(
                     .fillMaxWidth(if (i == lines - 1) 0.55f else 0.9f)
                     .height(16.dp)
                     .graphicsLayer { this.alpha = alpha }
-                    .background(BeePanelAlt, RoundedCornerShape(6.dp))
+                    .background(BeePanelAlt, RoundedCornerShape(999.dp))
             )
             if (i < lines - 1) Spacer(Modifier.height(12.dp))
         }
