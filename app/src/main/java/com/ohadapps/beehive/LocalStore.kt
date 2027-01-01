@@ -13,9 +13,9 @@ import org.json.JSONObject
 
 /** Appearance choice. SYSTEM follows the tablet's dark/light setting. */
 enum class ThemeMode(val label: String) {
-    SYSTEM("System"),
+    DARK("Dark"),
     LIGHT("Light"),
-    DARK("Dark")
+    SYSTEM("System")
 }
 
 data class SavedChat(
@@ -201,12 +201,14 @@ class LocalStore(context: Context) {
 
     fun getThemeMode(): ThemeMode =
         try {
+            // Dark-first: black/yellow is the hive's home look.
+            // Light and System remain one tap away in Settings.
             ThemeMode.valueOf(
-                prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
-                    ?: ThemeMode.SYSTEM.name
+                prefs.getString(KEY_THEME_MODE, ThemeMode.DARK.name)
+                    ?: ThemeMode.DARK.name
             )
         } catch (ignored: Exception) {
-            ThemeMode.SYSTEM
+            ThemeMode.DARK
         }
 
     fun setThemeMode(mode: ThemeMode) {
