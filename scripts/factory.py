@@ -5,6 +5,15 @@ Runs in the build job. Only NVIDIA_API_KEY is present. No GitHub token,
 no lessons injected, English only. Thinking is logged visibly (capped
 excerpts) and counts as alive. Output truncation resumes with
 continuation calls instead of restarting.
+
+The build job never runs an emulator. For android-apk the critic
+compile gate runs here and the emulator visual QA is deferred to the
+separate apk-qa job (scripts/apk_qa.py) after the build, so no bee -
+above all the OpenCode programmer, which went silent for 600s with
+steps=0 twice inside the emulator session (benchmark issue #3, runs
+53130889649 / 53132806475) while the same-day web build worked -
+competes with an idling emulator for CPU/memory. The QA job writes a
+verdict file; the publish job merges it (judged / unjudged / blocked).
 """
 import base64, json, os, re, sys, time, urllib.request, urllib.error
 from pathlib import Path
@@ -17,6 +26,11 @@ SUPER = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 API = "https://integrate.api.nvidia.com/v1/chat/completions"
 OUT = Path(os.environ.get("BEEHIVE_OUT", "out"))
 THINK_CAP = 2000  # chars of thinking kept per bee for status/comments
+# status["judge"] value while the separate apk-qa job has not reported
+# yet. Publish resolves it from the QA verdict file; a missing verdict
+# becomes a visible unjudged skip there, never a silent pass.
+PENDING_APK_QA = ("pending-apk-qa: emulator visual QA runs in the "
+                  "separate apk-qa job after the build")
 
 # Shared NVIDIA rate limiter for the whole run: 40 requests/minute,
 # queue-and-wait, never drop (see ratelimit.py). Every bee, retry,
@@ -184,6 +198,20 @@ Android: write only MainActivity.kt in the workspace root (no app/ folder, no gr
 Run node --check app.js before finishing (web). Do not stop until the
 acceptance checks in the plan pass."""
 
+def apk_qa_metadata(files, dest_name, genre, title, body):
+    """Everything the separate apk-qa job needs, written to
+    out/qa.json by the build job: which package to launch, the genre
+    checklist, and the issue text for the judge prompt. The design
+    spec itself travels as out/design.md, the compiled APK as
+    out/app-debug.apk."""
+    m = re.search(r"(?m)^package\s+([\w.]+)",
+                  files.get("MainActivity.kt", ""))
+    package = m.group(1) if m else \
+        f"com.ohadapps.{dest_name.replace('-', '')}"
+    return {"package": package, "genre": genre,
+            "issue": f"{title}\n{body}"}
+
+
 def escalation_feedback(problems, seen):
     """Anti-loop: track defect signatures across repair rounds in
     `seen` (signature -> rounds presented). A defect presented for
@@ -296,10 +324,19 @@ def main():
         programmer.ALLOWED_FILES = ("MainActivity.kt",)
 
     def program(prompt=PROGRAMMER_PROMPT, steps=programmer.DEFAULT_STEPS, session=None):
-        stats = programmer.run_opencode(prompt, ws, ULTRA,
-                                        os.environ["NVIDIA_API_KEY"],
-                                        steps=steps, session_id=session, log=log,
-                                        limiter=LIMITER)
+        def on_fallback(old, new):
+            status["fallbacks"].append(
+                f"programmer: {old} -> {new} "
+                f"(repeated startup silence)")
+            save_status()
+        # Startup-silence recovery: silent >180s with steps=0 kills
+        # the attempt, retries once in a fresh session, then falls
+        # back visibly to Super. Mid-work silence keeps the 600s
+        # watchdog and is never retried.
+        stats = programmer.run_opencode_resilient(
+            prompt, ws, ULTRA, os.environ["NVIDIA_API_KEY"],
+            fallback_model=SUPER, steps=steps, session_id=session,
+            log=log, limiter=LIMITER, on_fallback=on_fallback)
         status["bees"]["programmer"]["thinking"] = (
             f"reasoning chars: {stats.get('reasoning_chars', 0)}, "
             f"steps: {stats.get('steps', 0)}")
@@ -342,36 +379,29 @@ def main():
     def maybe_judge(files):
         """Visual QA once mechanical gates pass. Returns problems (empty
         when judged PASS or visibly unjudged). Web: Playwright tablet
-        screenshot. APK: best-effort emulator screenshot; emulator
-        failure is a visible skip (publish marked unjudged), an app
-        crash/blank screen is a repair defect."""
-        if typ == "web":
-            shot = OUT / "screenshot.jpg"
-            if not shot.exists():
-                status["judge"] = "unjudged: no web screenshot was captured"
-                save_status()
-                return []
-        else:
-            m = re.search(r"(?m)^package\s+([\w.]+)",
-                          files.get("MainActivity.kt", ""))
-            package = m.group(1) if m else \
-                f"com.ohadapps.{dest_name.replace('-', '')}"
-            shot = OUT / "screenshot.png"
-            qa_status, detail = gates.apk_screenshot(
-                OUT / "app-debug.apk", shot, package, log=log)
-            if qa_status == "skip":
-                status["apk_visual_qa"] = f"skipped: {detail}"
-                status["judge"] = f"unjudged: APK visual QA skipped: {detail}"
-                log(f"critic bee: APK visual QA SKIPPED (visible): {detail}")
-                save_status()
-                return []
-            if qa_status == "crash":
-                status["apk_visual_qa"] = f"failed: {detail}"
-                save_status()
-                return [f"APK visual QA: {detail} Fix: make the app "
-                        f"launch and draw its first screen immediately "
-                        f"(check onCreate, view setup and draw code)."]
-            status["apk_visual_qa"] = detail
+        screenshot judged here. APK: deferred - the emulator runs only
+        in the separate apk-qa job after this build (never while the
+        bees work), which screenshots the compiled APK, runs the same
+        visual judge and writes out/qa-verdict.json for the publish
+        job. A judge FAIL / app crash there blocks publish visibly;
+        an emulator skip or judge 503 publishes marked unjudged."""
+        if typ == "android-apk":
+            (OUT / "qa.json").write_text(json.dumps(
+                apk_qa_metadata(files, dest_name, genre, title, body),
+                indent=1))
+            status["apk_visual_qa"] = (
+                "deferred: emulator QA in separate apk-qa job "
+                "after build (no emulator during the bees)")
+            status["judge"] = PENDING_APK_QA
+            log("critic bee: APK mechanical gates passed; emulator "
+                "visual QA deferred to the apk-qa job")
+            save_status()
+            return []
+        shot = OUT / "screenshot.jpg"
+        if not shot.exists():
+            status["judge"] = "unjudged: no web screenshot was captured"
+            save_status()
+            return []
         verdict, judged = visual_judge(shot, design, genre=genre,
                                        issue=f"{title}\n{body}")
         if judged:
@@ -440,6 +470,17 @@ def main():
     status["bees"]["programmer"].update(state="done", seconds=secs)
     status["bees"]["critic"].update(
         state="done" if not problems else "failed", seconds=secs)
+    if typ == "android-apk" and not (OUT / "qa.json").exists():
+        # Defensive: maybe_judge normally wrote this; the apk-qa job
+        # must never be left without its metadata on a good build.
+        (OUT / "qa.json").write_text(json.dumps(
+            apk_qa_metadata(files, dest_name, genre, title, body),
+            indent=1))
+        if not status["judge"]:
+            status["judge"] = PENDING_APK_QA
+            status["apk_visual_qa"] = (
+                "deferred: emulator QA in separate apk-qa job "
+                "after build (no emulator during the bees)")
     (OUT / "files.json").write_text(json.dumps(files))
     (OUT / "design.md").write_text(design)
     (OUT / "plan.md").write_text(plan)

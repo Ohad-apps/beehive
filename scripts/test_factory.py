@@ -389,4 +389,221 @@ else:
 
 print("build-quality gate fixtures passed")
 
+
+# --- programmer startup-silence recovery (benchmark issue #3) ---
+# Silent >180s with steps=0: kill, retry once fresh session on the
+# same model, then visible fallback to Super. Mid-work silence
+# (steps > 0) keeps the 600s watchdog and is never retried.
+assert programmer.STARTUP_SILENCE_S == 180
+assert programmer.SILENCE_S == 600
+import apk_qa
+import publish as publish_mod
+
+def silent_run_factory(failures):
+    """Fake run_opencode: raises StartupSilenceError `failures`
+    times, then returns stats. Records (model, session_id)."""
+    calls = []
+    def fake(prompt, workspace, model, api_key, session_id=None,
+             log=print, **kwargs):
+        calls.append((model, session_id))
+        if len(calls) <= failures:
+            raise programmer.StartupSilenceError(
+                "opencode silent 180s at startup (watchdog), steps=0")
+        return {"steps": 3, "session_id": "sess-new"}
+    return fake, calls
+
+logs, fallbacks = [], []
+fake, calls = silent_run_factory(2)
+stats = programmer.run_opencode_resilient(
+    "p", "/tmp/ws", factory.ULTRA, "k", fallback_model=factory.SUPER,
+    session_id="sess-old", log=logs.append, _run=fake,
+    on_fallback=lambda old, new: fallbacks.append((old, new)))
+assert calls == [(factory.ULTRA, "sess-old"), (factory.ULTRA, None),
+                 (factory.SUPER, None)], calls  # fresh sessions
+assert stats["attempts"] == 3 and stats["model_used"] == factory.SUPER
+assert fallbacks == [(factory.ULTRA, factory.SUPER)], fallbacks
+joined = "\n".join(logs)
+assert "STARTUP SILENCE on attempt 1/3" in joined, joined
+assert "attempt 2/3 (retry, fresh session)" in joined, joined
+assert "MODEL FALLBACK" in joined and factory.SUPER in joined, joined
+# one silence then success: same model, no fallback recorded
+logs, fallbacks = [], []
+fake, calls = silent_run_factory(1)
+stats = programmer.run_opencode_resilient(
+    "p", "/tmp/ws", factory.ULTRA, "k", fallback_model=factory.SUPER,
+    log=logs.append, _run=fake,
+    on_fallback=lambda old, new: fallbacks.append((old, new)))
+assert calls == [(factory.ULTRA, None), (factory.ULTRA, None)], calls
+assert stats["attempts"] == 2 and not fallbacks
+# silence on every attempt fails visibly after the Super attempt
+fake, calls = silent_run_factory(99)
+try:
+    programmer.run_opencode_resilient(
+        "p", "/tmp/ws", factory.ULTRA, "k",
+        fallback_model=factory.SUPER, log=lambda *a: None, _run=fake)
+    assert False, "expected StartupSilenceError"
+except programmer.StartupSilenceError:
+    pass
+assert len(calls) == 3, calls
+# mid-work watchdog / other errors propagate at once, no retry
+def midwork_run(prompt, workspace, model, api_key, session_id=None,
+                log=print, **kwargs):
+    midwork_run.calls += 1
+    raise TimeoutError("opencode silent 600s (watchdog), steps=5")
+midwork_run.calls = 0
+try:
+    programmer.run_opencode_resilient(
+        "p", "/tmp/ws", factory.ULTRA, "k",
+        fallback_model=factory.SUPER, log=lambda *a: None,
+        _run=midwork_run)
+    assert False, "expected TimeoutError"
+except programmer.StartupSilenceError:
+    assert False, "mid-work silence must not become startup silence"
+except TimeoutError:
+    pass
+assert midwork_run.calls == 1
+
+# watchdog timing with a fake opencode binary: no output at all is
+# startup silence (short limit); output + a finished step then
+# silence is the plain mid-work watchdog, not startup recovery.
+import stat, tempfile, time
+from pathlib import Path as _Path
+with tempfile.TemporaryDirectory() as td:
+    silent_bin = _Path(td) / "opencode-silent"
+    silent_bin.write_text("#!/bin/sh\nsleep 30\n")
+    silent_bin.chmod(silent_bin.stat().st_mode | stat.S_IEXEC)
+    t0 = time.time()
+    try:
+        programmer.run_opencode(
+            "p", _Path(td) / "ws1", factory.ULTRA, "k",
+            binary=str(silent_bin), log=lambda *a: None,
+            startup_silence_s=1, silence_s=60, timeout_s=60)
+        assert False, "expected StartupSilenceError"
+    except programmer.StartupSilenceError as e:
+        assert "steps=0" in str(e), e
+    assert time.time() - t0 < 10, "startup kill must be prompt"
+    stepped_bin = _Path(td) / "opencode-stepped"
+    stepped_bin.write_text(
+        "#!/bin/sh\n"
+        "echo '{\"type\": \"step_finish\", \"part\": "
+        "{\"reason\": \"stop\", \"tokens\": {\"total\": 1}}}'\n"
+        "sleep 30\n")
+    stepped_bin.chmod(stepped_bin.stat().st_mode | stat.S_IEXEC)
+    t0 = time.time()
+    try:
+        programmer.run_opencode(
+            "p", _Path(td) / "ws2", factory.ULTRA, "k",
+            binary=str(stepped_bin), log=lambda *a: None,
+            startup_silence_s=1, silence_s=2, timeout_s=60)
+        assert False, "expected mid-work TimeoutError"
+    except programmer.StartupSilenceError:
+        assert False, "steps>0 silence is mid-work, not startup"
+    except TimeoutError as e:
+        assert "steps=1" in str(e), e
+    assert time.time() - t0 >= 2, "mid-work watchdog not shortened"
+
+# --- deferred APK QA: metadata, verdicts, publish merge ---
+meta = factory.apk_qa_metadata(
+    {"MainActivity.kt": "package com.example.game\nclass MainActivity"},
+    "my-game", "game", "[beehive] game", "Type: android-apk")
+assert meta["package"] == "com.example.game" and meta["genre"] == "game"
+assert "android-apk" in meta["issue"]
+meta = factory.apk_qa_metadata({"MainActivity.kt": "class MainActivity"},
+                               "my-game", "utility", "t", "b")
+assert meta["package"] == "com.ohadapps.mygame", meta
+assert factory.PENDING_APK_QA.startswith("pending-apk-qa")
+
+def qa_out(td, meta_dict=None):
+    out = _Path(td)
+    (out / "qa.json").write_text(json.dumps(
+        meta_dict or {"package": "com.example.game", "genre": "game",
+                      "issue": "fish game"}))
+    (out / "design.md").write_text("design")
+    return out
+
+with tempfile.TemporaryDirectory() as td:
+    out = qa_out(td)
+    # emulator skip -> visible unjudged verdict file
+    v = apk_qa.run_qa(out, log=lambda *a: None,
+                      screenshot_fn=lambda *a, **k: ("skip", "no device"))
+    assert v["qa_status"] == "skip" and not v["judged"], v
+    assert v["judge"].startswith("unjudged: APK visual QA skipped"), v
+    assert json.loads((out / "qa-verdict.json").read_text()) == v
+    # app crash -> crash verdict (publish blocks)
+    v = apk_qa.run_qa(out, log=lambda *a: None,
+                      screenshot_fn=lambda *a, **k: ("crash", "exited"))
+    assert v["qa_status"] == "crash" and "failed" in v["apk_visual_qa"], v
+    # screenshot ok + judge PASS / FAIL / 503
+    ok_shot = lambda *a, **k: ("ok", "screenshot captured (12345 bytes)")
+    v = apk_qa.run_qa(out, log=lambda *a: None, screenshot_fn=ok_shot,
+                      judge_fn=lambda *a, **k: ("PASS looks right", True))
+    assert v["qa_status"] == "pass" and v["judged"], v
+    v = apk_qa.run_qa(out, log=lambda *a: None, screenshot_fn=ok_shot,
+                      judge_fn=lambda *a, **k: ("FAIL blank board", True))
+    assert v["qa_status"] == "fail" and v["judged"], v
+    v = apk_qa.run_qa(
+        out, log=lambda *a: None, screenshot_fn=ok_shot,
+        judge_fn=lambda *a, **k: ("visual judge unavailable (HTTP 503)",
+                                  False))
+    assert v["qa_status"] == "skip" and not v["judged"], v
+    assert v["judge"].startswith("unjudged: visual judge unavailable"), v
+    # unexpected error still writes a visible skip verdict
+    def boom(*a, **k):
+        raise RuntimeError("adb exploded")
+    v = apk_qa.run_qa(out, log=lambda *a: None, screenshot_fn=boom)
+    assert v["qa_status"] == "skip" and "adb exploded" in v["judge"], v
+
+def apk_status():
+    return {"type": "android-apk", "result": "built, ready to publish",
+            "judge": factory.PENDING_APK_QA, "apk_visual_qa": "deferred",
+            "bees": {"critic": {"state": "done"}}}
+
+st = publish_mod.apply_qa_verdict(apk_status(), {
+    "qa_status": "pass", "judged": True, "apk_visual_qa": "shot ok",
+    "judge": "PASS looks right"})
+assert st["result"] == "built, ready to publish"
+assert not publish_mod.is_unjudged(st) and st["judge"].startswith("PASS")
+st = publish_mod.apply_qa_verdict(apk_status(), {
+    "qa_status": "fail", "judged": True, "apk_visual_qa": "shot ok",
+    "judge": "FAIL blank board"})
+assert st["result"].startswith("apk visual QA fail"), st
+assert st["bees"]["critic"]["state"] == "failed"
+st = publish_mod.apply_qa_verdict(apk_status(), {
+    "qa_status": "crash", "judged": False,
+    "apk_visual_qa": "failed: exited", "judge": "APK visual QA failed"})
+assert st["result"].startswith("apk visual QA crash"), st
+st = publish_mod.apply_qa_verdict(apk_status(), {
+    "qa_status": "skip", "judged": False,
+    "apk_visual_qa": "skipped: no device",
+    "judge": "unjudged: APK visual QA skipped: no device"})
+assert st["result"] == "built, ready to publish"
+assert publish_mod.is_unjudged(st)
+# missing verdict + pending judge = visible unjudged, never judged
+st = publish_mod.apply_qa_verdict(apk_status(), None)
+assert st["result"] == "built, ready to publish"
+assert publish_mod.is_unjudged(st) and "verdict missing" in st["judge"], st
+# web builds and failed builds untouched by QA merge
+web = {"type": "web", "result": "built, ready to publish",
+       "judge": "PASS", "bees": {}}
+assert publish_mod.apply_qa_verdict(dict(web), None) == web
+failed = apk_status(); failed["result"] = "critic failed: x"
+assert publish_mod.apply_qa_verdict(failed, None)["judge"] == \
+    factory.PENDING_APK_QA
+
+# workflow shape: emulator only in apk-qa, never in build; publish
+# needs both jobs and reads the verdict artifact
+wf_path = _Path(__file__).parent.parent / ".github" / "workflows" \
+    / "factory.yml"
+if wf_path.exists():
+    wf = wf_path.read_text()
+    build_section = wf.split("  apk-qa:")[0]
+    assert "android-emulator-runner" not in build_section, \
+        "emulator must not run during the bees"
+    assert wf.count("android-emulator-runner") == 1, wf
+    assert "scripts/apk_qa.py" in wf and "beehive-qa-out" in wf
+    assert "needs: [build, apk-qa]" in wf
+    assert "scripts/factory.py" in build_section
+
+print("startup-silence recovery + deferred APK QA fixtures passed")
+
 print("all beehive dry tests passed")

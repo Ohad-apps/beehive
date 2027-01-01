@@ -8,6 +8,7 @@ import base64, json, os, re, sys, urllib.request, urllib.error
 from pathlib import Path
 
 OUT = Path(os.environ.get("BEEHIVE_OUT", "out"))
+QA_OUT = Path(os.environ.get("BEEHIVE_QA_OUT", "out-qa"))
 ORG = "Ohad-apps"
 
 def api(method, path, token, body=None):
@@ -169,6 +170,69 @@ jobs:
     }
 
 
+def find_qa_verdict():
+    """The apk-qa job verdict, wherever the artifact download put it.
+    None when the QA job was skipped (web), failed before writing a
+    verdict (emulator boot death), or produced no artifact."""
+    for cand in (QA_OUT / "qa-verdict.json",
+                 QA_OUT / "out" / "qa-verdict.json",
+                 OUT / "qa-verdict.json"):
+        if cand.exists():
+            try:
+                return json.loads(cand.read_text())
+            except Exception as e:
+                print(f"qa verdict at {cand} unreadable: {e}")
+                return None
+    return None
+
+
+def apply_qa_verdict(status, verdict):
+    """Merge the apk-qa verdict into the build status before the
+    report / unjudged marking / publish decision.
+
+    - judged PASS: publish judged, verdict text in the report.
+    - judge FAIL or app crash/blank: block publish visibly (result
+      no longer "built, ready to publish"); nothing is published.
+      There is no auto-repair round for APK visual defects any more:
+      the emulator no longer runs during the bees (it starved the
+      programmer), so a visual failure fails the build and the issue
+      is rerun for a fresh build.
+    - emulator skip / judge 503: publish marked UNJUDGED, visible
+      reason. Mechanical gates already passed in the build job.
+    - verdict missing while the build left judge pending: visible
+      unjudged skip, never a silent judged pass.
+    Web builds and already-failed builds are untouched.
+    """
+    if status.get("type") != "android-apk":
+        return status
+    if status.get("result") != "built, ready to publish":
+        return status
+    if verdict is None:
+        if (status.get("judge", "") or "").startswith("pending-apk-qa"):
+            detail = ("APK emulator QA verdict missing (apk-qa job "
+                      "skipped, failed, or artifact missing)")
+            status["apk_visual_qa"] = f"skipped: {detail}"
+            status["judge"] = f"unjudged: {detail}"
+            print(f"publish: {detail}; publishing UNJUDGED")
+        return status
+    status["apk_visual_qa"] = verdict.get("apk_visual_qa", "")
+    status["judge"] = verdict.get("judge", "")
+    qa_status = verdict.get("qa_status", "")
+    if qa_status in ("fail", "crash"):
+        status["result"] = (
+            f"apk visual QA {qa_status}: "
+            + (verdict.get("judge", "") or verdict.get("apk_visual_qa", ""))[:600])
+        if status.get("bees", {}).get("critic"):
+            status["bees"]["critic"]["state"] = "failed"
+        print(f"publish: APK visual QA {qa_status}; NOT publishing")
+    elif verdict.get("judged"):
+        print("publish: APK visual judge PASS; publishing judged")
+    else:
+        print("publish: APK visual QA skipped/unjudged; "
+              "publishing UNJUDGED")
+    return status
+
+
 def is_unjudged(status):
     """Visual judge did not run (NVIDIA 503, emulator QA skipped, no
     screenshot): publish is allowed only clearly marked UNJUDGED."""
@@ -186,6 +250,10 @@ def main():
                   "result": f"build job produced no status.json ({e})"}
     dest_kind, dest_name = status["destination"].split(":", 1)
     repo = f"{ORG}/{dest_name}"
+    # Emulator QA ran in its own job after the build; merge its
+    # verdict before deciding judged/unjudged/blocked. No model
+    # calls here: the verdict file is all publish reads.
+    status = apply_qa_verdict(status, find_qa_verdict())
     unjudged = is_unjudged(status)
     lines = [f"## Beehive report for issue #{issue}", ""]
     for bee in ("designer", "engineer", "programmer", "critic"):

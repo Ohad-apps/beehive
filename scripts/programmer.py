@@ -40,6 +40,12 @@ REPAIR_STEPS = 40
 DEFAULT_TIMEOUT_S = 30 * 60
 SILENCE_S = 600  # OpenCode emits events per step, not per token;
 # a long Nemotron generation is silent between step events
+STARTUP_SILENCE_S = 180  # steps == 0 and no output at all for this
+# long: the run never started (benchmark issue #3, runs 53130889649
+# and 53132806475: silent 600s, steps=0, inside the emulator session).
+# Kill early and recover (fresh session, then visible Super fallback)
+# instead of burning the full mid-work watchdog. Once a step has
+# finished, only SILENCE_S applies: mid-work silence is not weakened.
 # Owner 2026-12-29: builder thinks too (layout planning before code).
 # Bounded per step so thinking cannot eat the whole output budget;
 # reasoning events count as alive for the silence watchdog.
@@ -204,6 +210,10 @@ class _RateLimitProxy:
             def _forward(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else None
+                outer.log(f"programmer proxy: {self.command} {self.path} "
+                          f"({length} bytes) from OpenCode, forwarding "
+                          f"to NVIDIA")
+                t0 = time.time()
                 outer.limiter.acquire("programmer bee")  # queue, never drop
                 path = self.path
                 if path.startswith("/v1/"):
@@ -217,9 +227,16 @@ class _RateLimitProxy:
                 try:
                     resp = urllib.request.urlopen(req, timeout=900)
                     code, headers, stream = resp.status, resp.headers, resp
+                    outer.log(f"programmer proxy: NVIDIA answered HTTP "
+                              f"{code} after {time.time() - t0:.1f}s, "
+                              f"streaming body to OpenCode")
                 except urllib.error.HTTPError as e:
                     code, headers, stream = e.code, e.headers, e
+                    outer.log(f"programmer proxy: NVIDIA HTTP {code} "
+                              f"after {time.time() - t0:.1f}s")
                 except Exception as e:
+                    outer.log(f"programmer proxy: NVIDIA upstream "
+                              f"failed after {time.time() - t0:.1f}s: {e}")
                     payload = json.dumps(
                         {"error": f"proxy upstream failed: {e}"}).encode()
                     self.send_response(502)
@@ -233,17 +250,35 @@ class _RateLimitProxy:
                 if ctype:
                     self.send_header("Content-Type", ctype)
                 self.end_headers()
+                first = True
                 while True:
                     chunk = stream.read(8192)
                     if not chunk:
                         break
-                    self.wfile.write(chunk)
-                    self.wfile.flush()
+                    if first:
+                        first = False
+                        outer.log(f"programmer proxy: first NVIDIA "
+                                  f"body chunk after "
+                                  f"{time.time() - t0:.1f}s")
+                    try:
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        outer.log("programmer proxy: OpenCode closed "
+                                  "the connection (killed or exited); "
+                                  "dropping upstream stream")
+                        break
 
             do_GET = _forward
             do_POST = _forward
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(http.server.ThreadingHTTPServer):
+            # A handler thread blocked on a silent NVIDIA upstream must
+            # never block proxy shutdown (and with it the watchdog kill
+            # + retry): daemon threads, close does not join them.
+            daemon_threads = True
+            block_on_close = False
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever,
                                        daemon=True)
@@ -264,10 +299,18 @@ class _RateLimitProxy:
         return False
 
 
+class StartupSilenceError(TimeoutError):
+    """OpenCode produced no finished step and no output for
+    STARTUP_SILENCE_S: it never really started. Distinct from the
+    mid-work silence watchdog so the caller can kill + retry fresh
+    instead of failing the whole build after 600s."""
+
+
 def run_opencode(prompt, workspace, model, api_key,
                  steps=DEFAULT_STEPS, timeout_s=DEFAULT_TIMEOUT_S,
                  silence_s=SILENCE_S, session_id=None,
-                 binary="opencode", log=print, limiter=None):
+                 binary="opencode", log=print, limiter=None,
+                 startup_silence_s=STARTUP_SILENCE_S):
     """One bounded OpenCode run. Returns stats dict; raises on
     timeout/silence/nonzero exit with the tail of the log."""
     ws = Path(workspace).resolve()
@@ -292,7 +335,8 @@ def run_opencode(prompt, workspace, model, api_key,
         cmd += ["--session", session_id]
     cmd.append(prompt)
     log(f"programmer bee: steps<={steps} timeout={timeout_s}s "
-        f"silence={silence_s}s thinking=on "
+        f"silence={silence_s}s startup_silence={startup_silence_s}s "
+        f"thinking=on "
         f"reasoning_budget={REASONING_BUDGET}/step model={model} "
         f"env_keys={sorted(env)} (no github token)")
     proc = subprocess.Popen(
@@ -303,20 +347,34 @@ def run_opencode(prompt, workspace, model, api_key,
              "tool_calls": 0, "errors": [], "reasoning_chars": 0,
              "thinking": True, "reasoning_budget": REASONING_BUDGET}
     tail, start, last_out = [], time.time(), time.time()
+    saw_output = False
+    log(f"programmer bee: opencode pid={proc.pid} started, waiting "
+        f"for first event (startup silence limit "
+        f"{startup_silence_s}s while steps=0)")
     try:
         while True:
             if proc.poll() is not None:
                 for line in proc.stdout or []:
                     _consume(line, stats, tail, log)
                 break
-            ready, _, _ = select.select([proc.stdout], [], [], 5)
+            ready, _, _ = select.select([proc.stdout], [], [], 1)  # 1s tick: watchdog precision
             if ready:
                 line = proc.stdout.readline()
                 if line:
                     last_out = time.time()
+                    if not saw_output:
+                        saw_output = True
+                        log(f"programmer bee: first opencode output "
+                            f"after {last_out - start:.1f}s")
                     _consume(line, stats, tail, log)
                     continue
             now = time.time()
+            if (stats["steps"] == 0 and startup_silence_s
+                    and now - last_out > startup_silence_s):
+                raise StartupSilenceError(
+                    f"opencode silent {startup_silence_s}s at startup "
+                    f"(watchdog), steps=0, "
+                    f"output_seen={saw_output}")
             if now - last_out > silence_s:
                 raise TimeoutError(
                     f"opencode silent {silence_s}s (watchdog), "
@@ -350,6 +408,54 @@ def run_opencode(prompt, workspace, model, api_key,
         err.stats = stats
         raise err
     return stats
+
+
+def run_opencode_resilient(prompt, workspace, model, api_key,
+                           fallback_model=None, log=print,
+                           on_fallback=None, _run=None, **kwargs):
+    """Programmer run with startup-silence recovery.
+
+    Attempt 1: requested model (resuming session_id when given).
+    Startup silence (steps=0, no output for STARTUP_SILENCE_S) kills
+    that attempt inside run_opencode; attempt 2 retries the same
+    model in a fresh session. A second startup silence falls back
+    visibly to fallback_model (Super) in a fresh session, per the
+    factory fallback policy. Any other failure - including the
+    mid-work silence watchdog once steps > 0 - propagates at once:
+    recovery never weakens or retries mid-work hangs.
+    """
+    run = _run or run_opencode
+    session_id = kwargs.pop("session_id", None)
+    attempts = [(model, session_id, "initial")]
+    attempts.append((model, None, "retry, fresh session"))
+    if fallback_model and fallback_model != model:
+        attempts.append((fallback_model, None, "fallback, fresh session"))
+    for i, (attempt_model, attempt_session, label) in enumerate(attempts):
+        if i:
+            log(f"programmer bee: attempt {i + 1}/{len(attempts)} "
+                f"({label}) model={attempt_model}")
+        try:
+            stats = run(prompt, workspace, attempt_model, api_key,
+                        session_id=attempt_session, log=log, **kwargs)
+            stats["attempts"] = i + 1
+            stats["model_used"] = attempt_model
+            return stats
+        except StartupSilenceError as e:
+            log(f"programmer bee: STARTUP SILENCE on attempt "
+                f"{i + 1}/{len(attempts)} ({label}, "
+                f"model={attempt_model}): {e}; process killed")
+            if i == len(attempts) - 1:
+                log("programmer bee: startup silence on every attempt "
+                    "(initial, fresh-session retry, fallback); "
+                    "failing visibly")
+                raise
+            next_model, _, next_label = attempts[i + 1]
+            if next_model != attempt_model:
+                log(f"programmer bee: MODEL FALLBACK {attempt_model} "
+                    f"-> {next_model} after repeated startup silence "
+                    f"(visible)")
+                if on_fallback:
+                    on_fallback(attempt_model, next_model)
 
 
 def _consume(line, stats, tail, log):
