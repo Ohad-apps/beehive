@@ -7,22 +7,26 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 
 English only, everywhere: app, repo and agents.
 
-**Current version: 0.3.3** —
-[download beehive.apk (apk-27)](https://github.com/Ohad-apps/beehive/releases/download/apk-27/beehive.apk)
+**Current version: 0.4.0** —
+[download beehive.apk (apk-35)](https://github.com/Ohad-apps/beehive/releases/download/apk-35/beehive.apk)
 
 ## Screenshots
 
-| Chat | Live |
+| Home | Chat |
 | --- | --- |
-| ![Chat](docs/screenshots/01-chat.png) | ![Live](docs/screenshots/02-live.png) |
+| ![Home](docs/screenshots/00-home.png) | ![Chat](docs/screenshots/01-chat.png) |
 
-| Projects | Settings |
+| Live | Projects |
 | --- | --- |
-| ![Projects](docs/screenshots/03-projects.png) | ![Settings](docs/screenshots/04-settings.png) |
+| ![Live](docs/screenshots/02-live.png) | ![Projects](docs/screenshots/03-projects.png) |
 
-| Draft stage clock | Draft error above the title |
+| Settings | Draft stage clock |
 | --- | --- |
-| ![Draft stage](docs/screenshots/05-draft-stage.png) | ![Draft error](docs/screenshots/06-draft-error.png) |
+| ![Settings](docs/screenshots/04-settings.png) | ![Draft stage](docs/screenshots/05-draft-stage.png) |
+
+| Draft error above the title | |
+| --- | --- |
+| ![Draft error](docs/screenshots/06-draft-error.png) | |
 
 ## The hive
 
@@ -120,6 +124,11 @@ key-requiring APIs and fetch without error handling.
   battery saving can delay it by minutes; watching stops after 3
   hours, needs the GitHub token saved in the app, and force-stopping
   the app cancels the watcher until you open it again.
+- **Dark-first redesign (v0.4.0)**: black stage, yellow accent, intent
+  home ("What should we build?"), starter cards that fill the composer,
+  one floating pill composer with a unified + menu (attach, voice,
+  actions), send becomes Stop while streaming, chat history drawer with
+  search, recent projects with status chips. Light/System themes remain.
 - **Polish**: animated page transitions and question cards, haptics on
   key actions, loading skeletons and empty states on Live/Projects,
   48dp touch targets with screen-reader labels, and long-press app
@@ -134,8 +143,8 @@ key-requiring APIs and fetch without error handling.
 
 ## Get the app
 
-Download **beehive.apk v0.3.3** directly:
-[apk-27/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-27/beehive.apk)
+Download **beehive.apk v0.4.0** directly:
+[apk-35/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-35/beehive.apk)
 (browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
