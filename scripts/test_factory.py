@@ -680,7 +680,7 @@ if have_playwright:
         probs = gates.browser_gates(wingsuit_like, td + "/w.jpg",
                                     genre="game")
         joined = " ".join(probs)
-        assert "zero interactions" in joined, probs
+        assert "does not respond" in joined, probs
         assert "within 2" in joined, probs
         assert "__appState" in joined, probs
         probs = gates.browser_gates(good_timer, td + "/t.jpg",

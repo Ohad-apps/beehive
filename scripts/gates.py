@@ -763,7 +763,7 @@ def _life_simulation(page, url, genre, warnings):
     timers/utilities must expose state or visibly change."""
     problems = []
     page.goto(url, wait_until="networkidle", timeout=30000)
-    page.wait_for_timeout(500)
+    page.wait_for_timeout(150)
     start = page.evaluate(STATE_JS)
     shot0 = page.screenshot(type="png")
     clicked_primary = False
@@ -778,8 +778,9 @@ def _life_simulation(page, url, genre, warnings):
             continue
     page.wait_for_timeout(2000)
     early = page.evaluate(STATE_JS)
-    if genre == "game" and GAME_OVER_RE.search(early["text"]) and \
-            not GAME_OVER_RE.search(start["text"]):
+    # Game-over visible ~2s after load/start, auto-start included:
+    # an untouched run must not already be over.
+    if genre == "game" and GAME_OVER_RE.search(early["text"]):
         problems.append(
             "life[game]: game-over/fail screen appeared within 2 "
             "seconds of starting, with neutral input. Fix: the player "
