@@ -19,5 +19,12 @@
   "repo": "https://github.com/Ohad-apps/beehive-benchmark-taptarget",
   "unjudged": true,
   "issue": 3
+ },
+ {
+  "name": "wingsuit-run",
+  "site": "https://ohad-apps.github.io/wingsuit-run/",
+  "repo": "https://github.com/Ohad-apps/wingsuit-run",
+  "unjudged": true,
+  "issue": 4
  }
 ]
