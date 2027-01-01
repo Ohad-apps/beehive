@@ -36,5 +36,15 @@
   "repair_rounds": 1,
   "acceptance_scenarios": 5,
   "nvidia_requests": 44
+ },
+ {
+  "name": "tap-bee-target",
+  "site": "https://github.com/Ohad-apps/tap-bee-target",
+  "repo": "https://github.com/Ohad-apps/tap-bee-target",
+  "unjudged": true,
+  "issue": 7,
+  "repair_rounds": 5,
+  "acceptance_scenarios": 3,
+  "nvidia_requests": 54
  }
 ]
