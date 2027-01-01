@@ -27,7 +27,7 @@ data class ChatReply(
  * thinks moderately (the live plan already holds the decisions, so
  * drafting is mostly formatting), factory-grade work thinks fully.
  */
-enum class ThinkingMode { LOW, DRAFT, FULL, OFF }
+enum class ThinkingMode { LOW, CRITIQUE, DRAFT, FULL, OFF }
 
 data class CreatedIssue(val number: Int, val htmlUrl: String)
 
@@ -237,6 +237,12 @@ object Api {
         ThinkingMode.LOW -> JSONObject()
             .put("enable_thinking", true)
             .put("low_effort", true)
+        // Explicit small budget: low_effort does not cap reasoning
+        // (probed live: it burned a whole 2048-token critique budget
+        // on thinking and returned empty content).
+        ThinkingMode.CRITIQUE -> JSONObject()
+            .put("enable_thinking", true)
+            .put("reasoning_budget", 1024)
         ThinkingMode.DRAFT -> JSONObject()
             .put("enable_thinking", true)
             .put("reasoning_budget", 4096)

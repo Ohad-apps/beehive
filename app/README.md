@@ -81,7 +81,8 @@ configured and minification is disabled.
   English. Temperatures by stage: chat 0.8, draft 0.3, critique 0.1.
   429/5xx retry with backoff and a visible "waiting for quota" state;
   the chat self-limits to 20 requests/minute. Drafting uses a smaller
-  budget (max_tokens 6144, reasoning 4096; critique low-effort, 2048),
+  budget (max_tokens 6144, reasoning 4096; critique reasoning
+  1024, max_tokens 4096 - low_effort does not cap reasoning, probed),
   one retry, a 4-minute chain cap, a live stage clock, Cancel, and
   Format locally always enabled. The draft renders before the
   non-blocking critique finishes; severe critic findings auto-fix

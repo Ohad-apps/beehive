@@ -604,14 +604,23 @@ fun draftPrompt(
     return sb.toString()
 }
 
-fun critiquePrompt(transcript: String, draftJson: String): String =
+fun critiquePrompt(
+    transcript: String,
+    planContext: String,
+    draftJson: String
+): String =
     "You are a strict critic. Compare the draft issue spec JSON against " +
-        "the planning conversation. Output JSON only: " +
+        "the planning conversation and the approved plan state. Values " +
+        "that come from the plan state or standing preferences (design " +
+        "tokens, hex colors, sizes) are agreed, not invented. Output " +
+        "JSON only: " +
         "{\"problems\":[...],\"invented\":[...],\"missing\":[...]}. " +
         "problems = contradictions or unbuildable requirements; invented = " +
         "features or numbers the user never agreed to; missing = decisions " +
         "from the conversation absent from the draft. Empty arrays if clean. " +
         "Be concrete and short.\n\nDraft:\n" + draftJson +
+        "\n\nApproved plan state and standing preferences:\n" +
+        planContext.take(20_000) +
         "\n\nConversation:\n" + transcript.takeLast(40_000)
 
 /** JSON schema for the structured draft (hosted API json_schema mode). */

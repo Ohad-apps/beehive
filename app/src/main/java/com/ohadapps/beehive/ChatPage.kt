@@ -1516,21 +1516,6 @@ private fun QuestionCard(
 @Composable
 private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
     val plan = state.plan
-    val scrollState = rememberScrollState()
-    // Errors render near the top of the panel; if the user had
-    // scrolled down to the body, bring the error back into view.
-    LaunchedEffect(state.draftError) {
-        if (state.draftError != null) scrollState.animateScrollTo(0)
-    }
-    // Elapsed clock for the stage status line.
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(state.draftBusy, state.critiqueBusy) {
-        while (state.draftBusy || state.critiqueBusy) {
-            nowMs = System.currentTimeMillis()
-            delay(500L)
-        }
-    }
-
     Panel(
         modifier = Modifier
             .fillMaxWidth()
@@ -1539,7 +1524,7 @@ private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(scrollState)
+                .verticalScroll(rememberScrollState())
         ) {
             Text(
                 "Live plan",
@@ -2170,6 +2155,9 @@ private fun DraftPanel(
                                 "user",
                                 critiquePrompt(
                                     transcript(),
+                                    planContext = (state.plan?.toJson()
+                                        ?.toString() ?: "") +
+                                        "\n" + local.getConstitution(),
                                     org.json.JSONObject()
                                         .put("title", spec.title)
                                         .put("summary", spec.summary)
@@ -2202,15 +2190,19 @@ private fun DraftPanel(
                             )
                         ),
                         temperature = 0.1,
-                        thinking = ThinkingMode.LOW,
+                        thinking = ThinkingMode.CRITIQUE,
                         responseSchema = critiqueSchema(),
-                        maxTokens = 2048,
+                        maxTokens = 4096,
                         maxRetries = 1,
                         readTimeoutMs = 120_000,
                         onWaiting = { state.waitingText = it }
                     )
+                    // Empty/unparseable critique is a failed check,
+                    // never a silent "clean pass".
                     val json = extractJsonObject(reply.content)
-                        ?: return emptyList()
+                        ?: throw ApiException(
+                            "critic returned no structured notes"
+                        )
                     return json.stringList("problems").map { "Problem: $it" } +
                         json.stringList("invented").map { "Invented: $it" } +
                         json.stringList("missing").map { "Missing: $it" }
@@ -2437,6 +2429,21 @@ private fun DraftPanel(
         }
     }
 
+    val scrollState = rememberScrollState()
+    // Errors render near the top of the panel; if the user had
+    // scrolled down to the body, bring the error back into view.
+    LaunchedEffect(state.draftError) {
+        if (state.draftError != null) scrollState.animateScrollTo(0)
+    }
+    // Elapsed clock for the stage status line.
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.draftBusy, state.critiqueBusy) {
+        while (state.draftBusy || state.critiqueBusy) {
+            nowMs = System.currentTimeMillis()
+            delay(500L)
+        }
+    }
+
     Panel(
         modifier = Modifier
             .fillMaxWidth()
@@ -2445,7 +2452,7 @@ private fun DraftPanel(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             Text(
                 text = "Issue draft",
