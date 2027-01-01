@@ -864,7 +864,13 @@ def _locator(page, step):
     """Resolve a scenario step target anchored to the real page:
     role+name first (accessibility tree), then text, then selector."""
     if step.get("role"):
-        return page.get_by_role(step["role"], name=step.get("name") or None)
+        # exact=True: Playwright name matching is substring by
+        # default, so button "5 min" also matched "15 min" and
+        # "25 min" (benchmark issue #5). Accessible names in the
+        # label contract are exact.
+        return page.get_by_role(step["role"],
+                                name=step.get("name") or None,
+                                exact=True)
     if step.get("text"):
         return page.get_by_text(step["text"], exact=False)
     if step.get("selector"):
@@ -888,32 +894,29 @@ def _run_scenarios(page, scenarios, url):
                 f"page must load cleanly for acceptance checks.")
             continue
         page.wait_for_timeout(400)
-        invalid = []
-        for st in sc["steps"]:
-            if st["action"] in ("click", "fill", "assertVisible",
-                                "assertNotVisible"):
-                loc = _locator(page, st)
-                if loc is None:
-                    invalid.append(f"{st['action']} step has no "
-                                   f"role/text/selector target")
-                elif loc.count() != 1:
-                    invalid.append(
-                        f"{st['action']} target "
-                        f"{st.get('role') or ''} {st.get('name') or st.get('text') or st.get('selector') or ''} "
-                        f"resolves to {loc.count()} elements (need 1)")
-        if invalid:
-            problems.append(
-                f"scenario[{sid}]: FAILED kind=locator invalid "
-                f"locator(s) rejected pre-run: "
-                f"{'; '.join(invalid)}. Criterion: {crit}. "
-                f"Fix: the named control must exist exactly once with "
-                f"that accessible name/text in the built app.")
-            continue
+        # No pre-run locator validation against the initial page:
+        # targets legitimately appear/disappear as the scenario
+        # runs (Pause hidden until Start, Resume after Pause,
+        # assertNotVisible on a hidden control). Locators are
+        # validated at the step that uses them, below.
         current = {}
         try:
             for st in sc["steps"]:
                 current = st
                 act = st["action"]
+                if act in ("click", "fill", "assertVisible"):
+                    loc = _locator(page, st)
+                    if loc is None:
+                        raise AssertionError(
+                            f"{act} step has no role/text/selector "
+                            f"target; resolves to 0 elements")
+                    if loc.count() != 1:
+                        raise AssertionError(
+                            f"{act} target "
+                            f"{st.get('role') or ''} "
+                            f"{st.get('name') or st.get('text') or st.get('selector') or ''} "
+                            f"resolves to {loc.count()} elements "
+                            f"(need 1)")
                 if act == "click":
                     _locator(page, st).click(timeout=3000)
                 elif act == "fill":
@@ -958,7 +961,8 @@ def _run_scenarios(page, scenarios, url):
                             f"__appState.{st.get('path')}={val!r} not <= {st['lte']}"
                 page.wait_for_timeout(150)
         except Exception as e:
-            kind = {"click": "click", "fill": "fill",
+            kind = "locator" if "resolves to" in str(e) else {
+                    "click": "click", "fill": "fill",
                     "press": "click", "assertText": "text",
                     "assertVisible": "visibility",
                     "assertNotVisible": "visibility",
