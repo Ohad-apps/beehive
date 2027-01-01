@@ -149,3 +149,17 @@ self-review prompts, a second Ultra reviewer, lessons injected to
 the programmer, phone+tablet double judging (doubles judge-503
 exposure; mechanical gates already cover both viewports and the
 judge sees the tablet initial screen).
+
+Benchmark lesson (issue #5, Focus Timer, 2027-01-01): the first
+sealed-acceptance build failed after 12 repair rounds because
+scenarios asserted exact labels ("15 min", a heading, a status
+text) that the public plan never required, and sanitized feedback
+rightly could not name them. Fixes, all deterministic: a
+label-contract fairness gate (every scenario target must be named
+verbatim in the public plan, checked for fresh and resumed
+acceptance alike, rejected back to the engineer), sanitized
+locator feedback that reports match count and role without the
+sealed name, defect signatures that keep acceptance ids distinct,
+and an early visible stop when the identical defect set survives
+three critic rounds on web builds. The hidden key hides steps and
+expected values, never the label contract.
