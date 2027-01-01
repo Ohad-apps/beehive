@@ -6,29 +6,29 @@
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 68.9,
-   "thinking": "The user wants a unit converter web app design spec. Let me analyze the requirements:\n\n1. Type: web, destination: new:bee-unit-converter\n2. Genre: utility (so I need to include \"input -> action -> result\" mandatory section)\n3. Categories: length, weight, temperature\n4. Units per category:\n   - Length: meters, kilometers, miles, feet\n   - Weight: kilograms, grams, pounds\n   - Temperature: Celsius, Fahrenheit\n5. UI elements:\n   - Category selector/tabs\n   - Numeric input\n   - From unit selector\n   - To unit selector\n   - Convert button (visible and enabled on load)\n   - Swap button (exchanges From and To)\n   - Large result area with converted value + unit\n   - Helpful ready message before first conversion\n   - Error message for invalid/empty input\n6. Technical: window.__appState updated on every change with screen, result (numeric or 0), alive\n7. Responsive: phone 390x844 and tablet 1280x800, no overlap, no horizontal scroll, no empty panels\n8. English only, no external APIs/libraries, compute locally\n\nSince this is a utility genre, I need to include the mandatory \"input -> action -> result\" section.\n\nLet me design the spec with:\n- Screens (just one main screen)\n- Layout with exact regions and hierarchy\n- Visual language (colors, typography, spacing)\n- Every control and what it does\n- Interactions\n- Empty/loading/error states\n- What must be visible without scrolling\n- Genre-pack classification with mandatory sections\n\nFor the utility genre: \"input -> action -> result\" - I'll define the input (numeric value + units), action (convert), result (converted value).\n\nLet me create a comprehensive design spec.",
+   "seconds": 72.8,
+   "thinking": "The user wants a unit converter web app design spec. Let me analyze the requirements:\n\n1. Type: web, Destination: new:bee-unit-converter\n2. Genre: utility (so I need input -> action -> result mandatory section)\n3. Categories: length, weight, temperature\n4. Units:\n   - Length: meters, kilometers, miles, feet\n   - Weight: kilograms, grams, pounds\n   - Temperature: Celsius, Fahrenheit\n5. UI elements:\n   - Category selector/tabs\n   - Numeric input\n   - From unit selector\n   - To unit selector\n   - Convert button (visible and enabled on load)\n   - Swap button (exchanges From and To)\n   - Large result area with converted value + unit\n   - Helpful ready message before first conversion\n   - Error message for invalid/empty input\n6. Technical:\n   - window.__appState updated on every change: screen, result (numeric or 0), alive\n   - Fits phone 390x844 and tablet 1280x800\n   - No horizontal scrolling, no overlap, no empty panels\n   - English only\n   - No external APIs/libraries - compute locally\n   - No code in output, just design spec\n\nSince it's a utility genre, I need to include: \"Input -> Action -> Result:\" as mandatory section.\n\nLet me design this carefully with exact layouts, colors, typography, spacing, all controls, interactions, states.\n\nI'll use a clean, modern design with:\n- Primary color: #2563EB (blue-600)\n- Background: #F8FAFC (slate-50)\n- Surface: #FFFFFF\n- Text primary: #0F172A (slate-900)\n- Text secondary: #475569 (slate-600)\n- Error: #DC2626 (red-600)\n- Success: #16A34A (green-600)\n- Border: #E2E8F0 (slate-200)\n- Focus ring: #2563EB\n\nTypography:\n- Font family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif\n- Heading: 28px/36px, weight 700\n- Body: 16px/24px, weight 400\n- Result: 36px/44px, weight 600\n- Button: 16px/24px, weight 600\n- Label: 14px/20px, weight 500\n\nSpacing: 8px base unit\n\nLayout for phone (390x844):\n- Safe area top: 44px (iOS) / 24px (Android) - design for 44px\n- Safe area bottom: 34px (iOS) / 0px (Android) - design ",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "engineer": {
    "state": "done",
-   "seconds": 41.3,
-   "thinking": "The user is pointing out that the previous plan's sealed acceptance scenarios referenced labels that weren't explicitly named in the plan prose. I need to fix this by ensuring every target label used in the scenarios appears verbatim in the plan prose as required exact text.\n\nLooking at the errors:\n- 'Unit Converter' - this is the header title, I have it in the design spec but need to ensure it's in the plan prose\n- 'Value to convert' - this is the aria-label for the numeric input, I have it in the design spec but need to ensure it's in the plan prose\n\nI need to revise the plan to explicitly name these labels in the prose, and then create scenarios that use exactly those labels.\n\nLet me create a revised plan that includes all the required labels verbatim in the prose, and then create valid scenarios.",
+   "seconds": 37.3,
+   "thinking": "The user wants me to create a build plan for a unit converter web app based on the detailed design spec provided. I need to output a practical build plan in English covering:\n\n1. File structure\n2. Element IDs\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist, layout checks at 390x844 and 1280x800)\n8. QA contract with window.__appState\n9. Sealed acceptance block with scenarios\n\nThe plan must be in English, no code, only the plan. The sealed acceptance block must be at the end in a fenced block labeled `beehive-scenarios`.\n\nLet me analyze the design spec carefully and create a comprehensive build plan.\n\nKey elements from the spec:\n- Three categories: Length, Weight, Temperature\n- Numeric input, From/To selects, Convert button, Swap button\n- Result area with ready message, success state, error state\n- window.__appState updated on every change\n- Responsive: phone 390x844, tablet 1280x800\n- Accessibility roles: tablist/tab/tabpanel, form, status/aria-live, alert\n- Conversion formulas provided\n- Validation rules and exact error messages\n- Color palette, typography, spacing, shadows defined\n\nI need to create:\n- File structure: index.html, style.css, app.js\n- Element IDs for all interactive elements\n- Functions with contracts\n- Data model for units and conversions\n- Implementation order\n- Edge cases\n- Acceptance checks with genre checklist (utility: input, action, result)\n- Layout checks for both viewports\n- Sealed acceptance scenarios (3-8 scenarios)\n\nLet me write the plan now.",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "programmer": {
    "state": "done",
-   "seconds": 513.9,
-   "thinking": "reasoning chars: 0, steps: 6",
+   "seconds": 1194.8,
+   "thinking": "reasoning chars: 0, steps: 5",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "critic": {
    "state": "failed",
-   "seconds": 513.9,
+   "seconds": 1194.8,
    "thinking": ""
   }
  },
- "result": "critic failed: click[tablet 1280x800]: button #tab-length \"Length\" does not respond -- clicking it changed nothing visible, no __appState change, no navigation. Fix: wire its handler to a real action with visible feedback.; click[tablet 1280x800]: button #swap-btn \"\u21c4\" does not respond -- clicking it changed nothing visible, no __appState change, no navigation. Fix: wire its handler to a real action with visible feedback.; acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No textbox with the planned accessible name exists; use the exact labels/headings/status text named in the plan, verbatim.. The exact steps and expected values are sealed with the ",
+ "result": "critic failed: acceptance[AC1]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC2]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change The checked field is __appState.result and it needed to move higher; check that the interaction actually changes that field.. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC3]: sealed acceptance check fail",
  "judge": "",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
  "genre": "utility",
@@ -38,188 +38,248 @@
  "failure": {
   "category": "model-fixable",
   "stage": "critic bee",
-  "detail": "click[tablet 1280x800]: button #tab-length \"Length\" does not respond -- clicking it changed nothing visible, no __appState change, no navigation. Fix: wire its handler to a real action with visible feedback.; click[tablet 1280x800]: button #swap-btn \"\u21c4\" does not respond -- clicking it changed nothing visible, no __appState change, no navigation. Fix: wire its handler to a real action with visible feedback.; acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a un",
+  "detail": "acceptance[AC1]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC2]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change The checked field is __appState.result and it needed to move higher; check that the interaction actually changes that",
   "retryable": false
  },
  "ledger": [
   {
    "event": "checkpoint",
-   "at": 1798839003,
+   "at": 1798840012,
    "name": "meta.json",
-   "sha": "467cb5eda2c2"
+   "sha": "bbee9a64b0de"
   },
   {
    "event": "bee-call",
-   "at": 1798839072,
+   "at": 1798840085,
    "bee": "designer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 12974
+   "chars": 19379
   },
   {
    "event": "bee-done",
-   "at": 1798839072,
+   "at": 1798840085,
    "bee": "designer"
   },
   {
    "event": "checkpoint",
-   "at": 1798839072,
+   "at": 1798840085,
    "name": "design.md",
-   "sha": "5b01c75d6504"
+   "sha": "9904ae217650"
   },
   {
    "event": "bee-call",
-   "at": 1798839100,
+   "at": 1798840122,
    "bee": "engineer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 9473
+   "chars": 14702
   },
   {
    "event": "bee-done",
-   "at": 1798839100,
-   "bee": "engineer"
-  },
-  {
-   "event": "bee-call",
-   "at": 1798839141,
-   "bee": "engineer",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 10593
-  },
-  {
-   "event": "bee-done",
-   "at": 1798839141,
+   "at": 1798840122,
    "bee": "engineer"
   },
   {
    "event": "checkpoint",
-   "at": 1798839141,
+   "at": 1798840122,
    "name": "plan.md",
-   "sha": "ddd1d75704d5"
+   "sha": "e37eb9b6f813"
   },
   {
    "event": "checkpoint",
-   "at": 1798839141,
+   "at": 1798840122,
    "name": "acceptance.json",
-   "sha": "1c10b7c426d5"
+   "sha": "fc9fde9741fe"
   },
   {
    "event": "acceptance-sealed",
-   "at": 1798839141,
-   "count": 7
+   "at": 1798840122,
+   "count": 8
   },
   {
    "event": "programmer-run",
-   "at": 1798839298,
-   "steps": 11,
+   "at": 1798840528,
+   "steps": 35,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798839315,
+   "at": 1798840551,
    "name": "files.json",
-   "sha": "75388062421f"
+   "sha": "057ba6c0bad8"
   },
   {
    "event": "checkpoint",
-   "at": 1798839315,
+   "at": 1798840551,
    "name": "critic.json",
-   "sha": "665a82814974"
+   "sha": "e0b84b12ce3e"
   },
   {
    "event": "critic-round",
-   "at": 1798839315,
-   "problems": 7
+   "at": 1798840551,
+   "problems": 3
   },
   {
    "event": "programmer-run",
-   "at": 1798839443,
-   "steps": 4,
+   "at": 1798840759,
+   "steps": 15,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798839461,
+   "at": 1798840782,
    "name": "files.json",
-   "sha": "44777517eac6"
+   "sha": "00c2549108e7"
   },
   {
    "event": "checkpoint",
-   "at": 1798839461,
+   "at": 1798840782,
    "name": "critic.json",
-   "sha": "665a82814974"
+   "sha": "0152e99a00bd"
   },
   {
    "event": "critic-round",
-   "at": 1798839461,
-   "problems": 7
+   "at": 1798840782,
+   "problems": 2
   },
   {
    "event": "programmer-run",
-   "at": 1798839545,
-   "steps": 4,
+   "at": 1798840830,
+   "steps": 5,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798839562,
+   "at": 1798840853,
    "name": "files.json",
-   "sha": "75388062421f"
+   "sha": "fa2613fd7255"
   },
   {
    "event": "checkpoint",
-   "at": 1798839562,
+   "at": 1798840853,
    "name": "critic.json",
-   "sha": "665a82814974"
+   "sha": "0152e99a00bd"
   },
   {
    "event": "critic-round",
-   "at": 1798839562,
-   "problems": 7
+   "at": 1798840853,
+   "problems": 2
   },
   {
    "event": "programmer-run",
-   "at": 1798839638,
+   "at": 1798840949,
    "steps": 6,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798839655,
+   "at": 1798840949,
    "name": "files.json",
-   "sha": "919424395fe6"
+   "sha": "8dcf2fbafbab"
   },
   {
    "event": "checkpoint",
-   "at": 1798839655,
+   "at": 1798840949,
    "name": "critic.json",
-   "sha": "665a82814974"
+   "sha": "007904c91f37"
   },
   {
    "event": "critic-round",
-   "at": 1798839655,
-   "problems": 7
+   "at": 1798840949,
+   "problems": 1
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798840993,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798841011,
+   "name": "files.json",
+   "sha": "e7675a425885"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798841011,
+   "name": "critic.json",
+   "sha": "b309f156162f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798841011,
+   "problems": 8
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798841201,
+   "steps": 8,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798841219,
+   "name": "files.json",
+   "sha": "859bbf1efa14"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798841219,
+   "name": "critic.json",
+   "sha": "b309f156162f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798841219,
+   "problems": 8
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798841299,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798841317,
+   "name": "files.json",
+   "sha": "5d0afc51a4f9"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798841317,
+   "name": "critic.json",
+   "sha": "b309f156162f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798841317,
+   "problems": 8
   },
   {
    "event": "repair-early-stop",
-   "at": 1798839655,
-   "round": 3
+   "at": 1798841317,
+   "round": 6
   }
  ],
  "checkpoints": {
-  "meta.json": "467cb5eda2c2",
-  "design.md": "5b01c75d6504",
-  "plan.md": "ddd1d75704d5",
-  "acceptance.json": "1c10b7c426d5",
-  "files.json": "919424395fe6",
-  "critic.json": "665a82814974"
+  "meta.json": "bbee9a64b0de",
+  "design.md": "9904ae217650",
+  "plan.md": "e37eb9b6f813",
+  "acceptance.json": "fc9fde9741fe",
+  "files.json": "5d0afc51a4f9",
+  "critic.json": "b309f156162f"
  },
  "acceptance": {
   "sealed": true,
-  "count": 7,
+  "count": 8,
   "ids": [
    "AC1",
    "AC2",
@@ -227,16 +287,17 @@
    "AC4",
    "AC5",
    "AC6",
-   "AC7"
+   "AC7",
+   "AC8"
   ]
  },
  "resumed_from": "",
- "repair_rounds": 3,
- "started": 1798839003,
+ "repair_rounds": 6,
+ "started": 1798840012,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 29,
-  "peak_per_minute": 7,
+  "requests_total": 136,
+  "peak_per_minute": 16,
   "queued_wait_s": 0.0,
   "in_window_now": 4
  }
