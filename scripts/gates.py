@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
-"""Critic bee mechanical gates for generated web apps. English only."""
+"""Critic bee mechanical gates for generated apps. English only.
+
+Layout/genre checks are pure functions over measured rectangles and text
+so they are fixture-testable without a browser; browser_gates measures a
+real page at phone and tablet viewports and feeds the same functions.
+Every problem names the concrete layout/content move that fixes it.
+Thresholds are deliberately conservative: a false positive burns a
+repair round, so only clear defects are flagged.
+"""
 import re, subprocess, tempfile, threading, http.server, functools, json
+import shutil, time
 from pathlib import Path
 
 BUILTINS = set("""alert confirm prompt parseInt parseFloat isNaN isFinite Number String Boolean Array Object Math JSON Date
@@ -9,6 +18,11 @@ fetch Promise Map Set WeakMap WeakSet Symbol Error TypeError RangeError RegExp e
 getComputedStyle addEventListener removeEventListener localStorage sessionStorage location history navigator
 Audio Image URL Blob FileReader Intl Reflect Proxy BigInt queueMicrotask structuredClone btoa atob""".split())
 KEYWORDS = set("if for while switch catch return function typeof new delete void in of instanceof else do".split())
+
+VIEWPORTS = (("phone", 390, 844), ("tablet", 1280, 800))
+PRIMARY_ACTION = re.compile(
+    r"\b(start|play|submit|save|restart|play again|next|continue|begin|"
+    r"launch|calculate|convert|search|go)\b", re.I)
 
 def static_gates(files):
     problems = []
@@ -43,30 +57,361 @@ def static_gates(files):
         problems.append("app.js syntax error: " + (r.stderr or r.stdout)[:400])
     return problems
 
+# ---------------------------------------------------------------- layout
+# Rect dicts: {name, kind: control|panel, x, y, w, h, ancestors: [idx,...]}
+# where idx is the rect's position in the same list. Ancestor/descendant
+# pairs are containment, not overlap, and are never flagged.
+
+def _overlap_area(a, b):
+    ox = max(0.0, min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]))
+    oy = max(0.0, min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]))
+    return ox * oy
+
+def overlap_problems(rects, label):
+    problems = []
+    for i, a in enumerate(rects):
+        for j in range(i + 1, len(rects)):
+            b = rects[j]
+            if i in b.get("ancestors", []) or j in a.get("ancestors", []):
+                continue
+            area = _overlap_area(a, b)
+            if area <= 0:
+                continue
+            smaller = min(a["w"] * a["h"], b["w"] * b["h"])
+            if smaller <= 0:
+                continue
+            frac = area / smaller
+            kinds = {a["kind"], b["kind"]}
+            if kinds == {"control"}:
+                bad = frac > 0.25 and area > 300
+            elif kinds == {"panel"}:
+                bad = frac > 0.50 and area > 2000
+            else:  # control buried under an unrelated panel
+                ctrl = a if a["kind"] == "control" else b
+                bad = area > 0.60 * (ctrl["w"] * ctrl["h"]) and area > 300
+            if bad:
+                problems.append(
+                    f"layout[{label}]: '{a['name']}' overlaps '{b['name']}' "
+                    f"by {round(frac * 100)}% of the smaller element "
+                    f"({int(area)}px2). Fix: move '{b['name']}' below or "
+                    f"beside '{a['name']}' in normal flow (flex/grid with "
+                    f"gap); do not absolutely-position both into the same "
+                    f"region.")
+                if len(problems) >= 6:
+                    return problems
+    return problems
+
+def empty_panel_problems(panels, label):
+    """Panels: {name, w, h, text_len, controls, media} measured in page."""
+    problems = []
+    for p in panels:
+        area = p["w"] * p["h"]
+        if p.get("media") or p.get("controls"):
+            continue
+        if area >= 10000 and p.get("text_len", 0) == 0:
+            problems.append(
+                f"layout[{label}]: panel '{p['name']}' is empty "
+                f"({int(p['w'])}x{int(p['h'])}px, no text, controls or "
+                f"media). Fix: fill it with its planned content, or "
+                f"remove/shrink it so the space goes to real content.")
+        elif area >= 80000 and p.get("text_len", 0) < 10:
+            problems.append(
+                f"layout[{label}]: panel '{p['name']}' is mostly empty "
+                f"({int(p['w'])}x{int(p['h'])}px with almost no content). "
+                f"Fix: put the planned content in it or shrink it to fit "
+                f"its content.")
+        if len(problems) >= 5:
+            break
+    return problems
+
+def below_fold_problems(controls, vw, vh, label, genre="utility"):
+    """Controls: {name, text, x, y, w, h}. Games must fit the viewport;
+    utilities may scroll, but the primary action and at least one
+    control must be reachable without scrolling."""
+    problems = []
+    if not controls:
+        return problems
+    def below(c):
+        return c["y"] >= vh - 4
+    visible = [c for c in controls if not below(c) and c["y"] + c["h"] > 0]
+    if not visible:
+        problems.append(
+            f"layout[{label}]: no control is visible in the first "
+            f"{vw}x{vh} viewport; all {len(controls)} controls start "
+            f"below the fold. Fix: compact the header/panels and move "
+            f"the main controls up so they fit {vw}x{vh} without "
+            f"scrolling.")
+        return problems
+    for c in controls:
+        if below(c) and PRIMARY_ACTION.search(c.get("text", "") or c["name"]):
+            problems.append(
+                f"layout[{label}]: primary control '{c['name']}' "
+                f"(\"{(c.get('text') or '')[:30]}\") is below the fold "
+                f"at y={int(c['y'])} in a {vw}x{vh} viewport. Fix: move "
+                f"it above the fold (stack panels vertically, shrink "
+                f"panel heights) so it is tappable without scrolling.")
+    if genre == "game":
+        rest = [c for c in controls if below(c)
+                and not PRIMARY_ACTION.search(c.get("text", "") or c["name"])]
+        for c in rest[:4]:
+            problems.append(
+                f"layout[{label}]: game control '{c['name']}' is below "
+                f"the fold at y={int(c['y'])} in a {vw}x{vh} viewport; "
+                f"a game must fit one screen. Fix: shrink the board/"
+                f"canvas and place controls in the remaining space "
+                f"inside {vw}x{vh}.")
+    elif genre == "dashboard" and len(controls) >= 4:
+        n_below = sum(1 for c in controls if below(c))
+        if n_below > len(controls) / 2:
+            problems.append(
+                f"layout[{label}]: {n_below} of {len(controls)} dashboard "
+                f"controls are below the fold at {vw}x{vh}. Fix: use a "
+                f"denser grid so the main controls and metrics fit the "
+                f"first screen.")
+    return problems[:6]
+
+def canvas_problems(canvases, label):
+    """Canvases: {name, w, h, sampled, unique_colors, dominant_frac}.
+    Unsampled canvases (WebGL/tainted) are skipped, never flagged."""
+    problems = []
+    for c in canvases:
+        if not c.get("sampled") or c["w"] * c["h"] < 20000:
+            continue
+        if c.get("unique_colors", 99) <= 2 or c.get("dominant_frac", 0) >= 0.99:
+            problems.append(
+                f"layout[{label}]: canvas '{c['name']}' is blank/"
+                f"near-blank ({c.get('unique_colors')} colors, "
+                f"{round(c.get('dominant_frac', 0) * 100)}% one color). "
+                f"Fix: draw the scene immediately on load (background, "
+                f"entities, HUD), not only after the first input, and "
+                f"check the draw loop actually runs.")
+    return problems
+
+def blank_page_problem(stats, label):
+    if (stats.get("text_len", 0) < 3 and not stats.get("controls")
+            and not stats.get("drawing_canvas")):
+        return [f"layout[{label}]: page renders blank (no visible text, "
+                f"no controls, no drawn canvas). Fix: render the main "
+                f"content on load and check for an early script error."]
+    return []
+
+# ----------------------------------------------------------------- genre
+UNIT_NUMBER = re.compile(
+    r"\b\d+(?:\.\d+)?\s*(?:px|ms|seconds?|secs?|points?|pts|hp|health|"
+    r"lives|coins?|%|km/h|mph|kg|minutes?|mins?|hours?|levels?|waves?|"
+    r"damage|units?|meters?|metres?|dollars?|\$|°c|°f)\b", re.I)
+
+def detect_genre(text):
+    t = (text or "").lower()
+    m = re.search(r"genre\s*:\s*(game|utility|dashboard)", t)
+    if m:
+        return m.group(1)
+    if re.search(r"\b(dashboard|analytics|kpi|metrics panel|monitoring)\b", t):
+        return "dashboard"
+    if re.search(r"\b(game|gameplay|platformer|puzzle game|arcade|"
+                 r"enemies|boss fight|high score|level \d)\b", t):
+        return "game"
+    return "utility"
+
+def genre_problems(genre, issue, design, code):
+    """Mechanical genre-pack compliance. Only clear absences are flagged;
+    the visual judge carries the rest of the checklist."""
+    problems = []
+    design_l, code_l = (design or "").lower(), (code or "").lower()
+    combined = design_l + "\n" + code_l
+    unit_numbers = len(UNIT_NUMBER.findall(combined))
+    if genre == "game":
+        if not re.search(r"core loop|gameplay loop", combined):
+            problems.append(
+                "genre[game]: core loop is not stated anywhere. Fix: "
+                "state the repeating core loop (what the player does, "
+                "what responds, what is earned) in a visible help/HUD "
+                "line and make sure the code implements that cycle.")
+        if unit_numbers < 3:
+            problems.append(
+                f"genre[game]: only {unit_numbers} balance numbers with "
+                f"units found (need at least 3, e.g. 'speed 220 px', "
+                f"'damage 15 hp', 'spawn every 2 seconds'). Fix: define "
+                f"the balance numbers with units in code constants and "
+                f"show the key ones in the HUD.")
+        if not re.search(r"difficulty|harder|faster over|speed increases|"
+                         r"spawn rate|scaling|level up|next wave|"
+                         r"each level|per level", combined):
+            problems.append(
+                "genre[game]: no difficulty curve found. Fix: make the "
+                "game measurably harder over time/levels (speed, spawn "
+                "rate, enemy count) and say so in the help/HUD.")
+        if not re.search(r"game over|you win|victory|you lose|defeat|"
+                         r"level complete|you died|win condition|"
+                         r"lose condition", code_l):
+            problems.append(
+                "genre[game]: no win/lose end condition in the code, so "
+                "the game may never end. Fix: implement a reachable "
+                "win and/or lose state with an on-screen message.")
+        if not re.search(r"restart|play again|reset", code_l):
+            problems.append(
+                "genre[game]: no restart/reset path in the code. Fix: "
+                "add a restart control that resets score, lives and "
+                "entities to the starting state.")
+    elif genre == "dashboard":
+        if unit_numbers < 3:
+            problems.append(
+                f"genre[dashboard]: only {unit_numbers} values with "
+                f"units found (need at least 3, e.g. '72%', '1.2 kg', "
+                f"'340 ms'). Fix: show metric values with their units, "
+                f"not bare numbers.")
+        if not re.search(r"<canvas|<svg|<table|<li|chart|graph", code_l):
+            problems.append(
+                "genre[dashboard]: no chart/table/list rendering found. "
+                "Fix: render the metrics as a chart, table or list, "
+                "not only as isolated numbers.")
+    else:  # utility
+        if not re.search(r"<input|<select|<textarea|textfield|edittext",
+                         code_l):
+            problems.append(
+                "genre[utility]: no input control found. Fix: add the "
+                "input the user provides (field, select or slider).")
+        if not re.search(r"<button|onclick|button|setonclicklistener",
+                         code_l):
+            problems.append(
+                "genre[utility]: no action control found. Fix: add the "
+                "button/action that performs the utility's job.")
+        if not re.search(r"result|output|status|answer|converted|total",
+                         combined):
+            problems.append(
+                "genre[utility]: no output/result area found. Fix: add "
+                "a clearly labelled result area that updates after the "
+                "action runs.")
+    return problems
+
+JUDGE_CHECKLISTS = {
+    "game": ("Genre checklist (game): core loop is obvious from the "
+             "screen; balance numbers with units are visible (score, "
+             "lives/health, speed or timer); difficulty progression is "
+             "indicated (level/wave); win/lose state or its goal is "
+             "communicated; controls fit the screen without overlap."),
+    "dashboard": ("Genre checklist (dashboard): metric values carry "
+                  "units; labels are readable; chart/table/list is "
+                  "present and not blank; main metrics fit the first "
+                  "screen; no overlapping panels."),
+    "utility": ("Genre checklist (utility): input, action and result "
+                "areas are all visible and labelled; primary action is "
+                "above the fold; result area is not an empty panel; no "
+                "overlapping controls."),
+}
+
+def judge_prompt(genre, design, issue=""):
+    return ("You are the critic bee. Judge this app screenshot against "
+            "the design spec and the genre checklist. Reply PASS or "
+            "FAIL on the first line, then list concrete defects "
+            "(overlap, clipping, blank/empty areas, hierarchy, "
+            "unreadable text, missing checklist items), each with the "
+            "layout move that fixes it.\n"
+            + JUDGE_CHECKLISTS.get(genre, JUDGE_CHECKLISTS["utility"])
+            + "\nProduct request:\n" + (issue or "")[:2000]
+            + "\nDesign spec:\n" + (design or "")[:6000])
+
+# --------------------------------------------------------------- browser
 LAYOUT_JS = """() => {
-  const vw = innerWidth, vh = innerHeight, out = {overlaps: [], clipped: [], text: document.body.innerText.slice(0, 4000)};
-  const els = [...document.querySelectorAll('button, input, select, textarea, a, [onclick]')].filter(e => {
+  const nameOf = e => {
+    if (e.id) return '#' + e.id;
+    const cls = (e.className && e.className.baseVal !== undefined)
+      ? e.className.baseVal : (e.className || '');
+    const first = String(cls).trim().split(/\\s+/)[0];
+    const txt = (e.innerText || e.value || '').trim().slice(0, 24);
+    return e.tagName.toLowerCase() + (first ? '.' + first : '') +
+           (txt ? ' "' + txt + '"' : '');
+  };
+  const visible = e => {
     const r = e.getBoundingClientRect(), s = getComputedStyle(e);
-    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
-  });
-  for (const e of els) {
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' &&
+           s.display !== 'none' && Number(s.opacity) > 0;
+  };
+  const controlSel = 'button, input, select, textarea, a, [onclick], [role="button"]';
+  const panelSel = 'section, article, aside, main, header, footer, nav,' +
+    ' [class*="panel"], [class*="card"], [class*="sidebar"],' +
+    ' [class*="hud"], [class*="toolbar"], [class*="board"]';
+  const controls = [...document.querySelectorAll(controlSel)].filter(visible);
+  let panels = [...document.querySelectorAll(panelSel)].filter(e => {
     const r = e.getBoundingClientRect();
-    if (r.right > vw + 2 || r.left < -2) out.clipped.push((e.id || e.tagName) + ' horizontally clipped');
-  }
-  for (let i = 0; i < els.length; i++) for (let j = i + 1; j < els.length; j++) {
-    const a = els[i].getBoundingClientRect(), b = els[j].getBoundingClientRect();
-    const ox = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left));
-    const oy = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
-    if (ox * oy > 0.5 * Math.min(a.width * a.height, b.width * b.height))
-      out.overlaps.push((els[i].id || els[i].tagName) + ' overlaps ' + (els[j].id || els[j].tagName));
-  }
-  out.scrollWidth = document.documentElement.scrollWidth;
-  return out;
+    return visible(e) && r.width >= 40 && r.height >= 30;
+  });
+  panels = panels.filter(p => !panels.some(q => q !== p && p.contains(q) &&
+    Math.abs(p.getBoundingClientRect().x - q.getBoundingClientRect().x) < 3 &&
+    Math.abs(p.getBoundingClientRect().y - q.getBoundingClientRect().y) < 3 &&
+    Math.abs(p.getBoundingClientRect().width - q.getBoundingClientRect().width) < 3 &&
+    Math.abs(p.getBoundingClientRect().height - q.getBoundingClientRect().height) < 3));
+  const all = [...controls.map(e => [e, 'control']),
+               ...panels.map(e => [e, 'panel'])];
+  const idx = new Map(all.map(([e], i) => [e, i]));
+  const rects = all.map(([e, kind]) => {
+    const r = e.getBoundingClientRect(), ancestors = [];
+    for (let p = e.parentElement; p; p = p.parentElement)
+      if (idx.has(p)) ancestors.push(idx.get(p));
+    return {name: nameOf(e), kind, x: r.x, y: r.y, w: r.width,
+            h: r.height, ancestors,
+            text: (e.innerText || e.value || '').trim().slice(0, 60)};
+  });
+  const panelStats = panels.map(e => {
+    const r = e.getBoundingClientRect();
+    return {name: nameOf(e), w: r.width, h: r.height,
+            text_len: (e.innerText || '').trim().length,
+            controls: e.querySelectorAll(controlSel).length,
+            media: !!e.querySelector('canvas, img, video, svg')};
+  });
+  const canvases = [...document.querySelectorAll('canvas')].map(c => {
+    const out = {name: nameOf(c), w: c.clientWidth, h: c.clientHeight,
+                 sampled: false, unique_colors: 0, dominant_frac: 0};
+    try {
+      const ctx = c.getContext('2d');
+      if (ctx && c.width > 0 && c.height > 0) {
+        const data = ctx.getImageData(0, 0, c.width, c.height).data;
+        const counts = new Map(); let n = 0;
+        const step = Math.max(1, Math.floor(Math.min(c.width, c.height) / 60));
+        for (let y = 0; y < c.height; y += step)
+          for (let x = 0; x < c.width; x += step) {
+            const o = (y * c.width + x) * 4;
+            const key = data[o] + ',' + data[o+1] + ',' + data[o+2] + ',' + data[o+3];
+            counts.set(key, (counts.get(key) || 0) + 1); n++;
+          }
+        out.sampled = n > 0;
+        out.unique_colors = counts.size;
+        out.dominant_frac = n ? Math.max(...counts.values()) / n : 0;
+      }
+    } catch (err) { /* tainted/WebGL canvas: leave unsampled */ }
+    return out;
+  });
+  return {rects, panels: panelStats, canvases,
+          text: document.body.innerText.slice(0, 4000),
+          text_len: document.body.innerText.trim().length,
+          scrollWidth: document.documentElement.scrollWidth};
 }"""
 
-def browser_gates(files, shot_path):
-    """Playwright: load, screenshot, click controls, layout checks."""
+def _layout_problems(layout, vw, vh, label, genre):
     problems = []
+    if layout["scrollWidth"] > vw + 2:
+        problems.append(
+            f"layout[{label}]: horizontal scrolling (scrollWidth "
+            f"{layout['scrollWidth']} > {vw}). Fix: make widths fluid "
+            f"(max-width:100%, box-sizing:border-box) so nothing "
+            f"exceeds the {vw}px viewport.")
+    rects = layout["rects"]
+    problems += overlap_problems(rects, label)
+    problems += empty_panel_problems(layout["panels"], label)
+    controls = [r for r in rects if r["kind"] == "control"]
+    problems += below_fold_problems(controls, vw, vh, label, genre)
+    problems += canvas_problems(layout["canvases"], label)
+    drawing = any(c.get("sampled") and c.get("unique_colors", 0) > 2
+                  for c in layout["canvases"])
+    problems += blank_page_problem(
+        {"text_len": layout["text_len"], "controls": controls,
+         "drawing_canvas": drawing}, label)
+    return problems
+
+def browser_gates(files, shot_path, genre="utility"):
+    """Playwright: load at phone + tablet viewports, layout gates at
+    both, click controls and screenshot at tablet size for the judge."""
+    problems, errors = [], []
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
             (Path(d) / name).write_text(content)
@@ -77,36 +422,50 @@ def browser_gates(files, shot_path):
             from playwright.sync_api import sync_playwright
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
-                page = browser.new_page(viewport={"width": 1280, "height": 800})
-                errors = []
-                page.on("pageerror", lambda e: errors.append(str(e)[:300]))
-                page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
-                page.goto(f"http://127.0.0.1:{srv.server_port}/index.html", wait_until="networkidle", timeout=30000)
-                page.wait_for_timeout(800)
-                layout = page.evaluate(LAYOUT_JS)
-                if layout["scrollWidth"] > 1282: problems.append(f"horizontal scrolling: scrollWidth {layout['scrollWidth']}")
-                problems += layout["clipped"][:5] + layout["overlaps"][:5]
-                if re.search(r'\b(NaN|undefined)\b', layout["text"]):
-                    problems.append("visible NaN/undefined text on page")
-                buttons = page.query_selector_all("button")
-                for b in buttons[:12]:
-                    try:
-                        if b.is_visible(): b.click(timeout=1500); page.wait_for_timeout(250)
-                    except Exception as e:
-                        problems.append(f"button not clickable: {str(e)[:160]}")
-                page.screenshot(path=str(shot_path), type="jpeg", quality=70)
-                if errors: problems.append("runtime errors: " + " | ".join(errors[:4]))
+                for vname, vw, vh in VIEWPORTS:
+                    label = f"{vname} {vw}x{vh}"
+                    page = browser.new_page(viewport={"width": vw, "height": vh})
+                    page.on("pageerror", lambda e: errors.append(str(e)[:300]))
+                    page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
+                    page.goto(f"http://127.0.0.1:{srv.server_port}/index.html",
+                              wait_until="networkidle", timeout=30000)
+                    page.wait_for_timeout(800)
+                    layout = page.evaluate(LAYOUT_JS)
+                    problems += _layout_problems(layout, vw, vh, label, genre)
+                    if re.search(r'\b(NaN|undefined)\b', layout["text"]):
+                        problems.append(
+                            f"layout[{label}]: visible NaN/undefined text "
+                            f"on page. Fix: guard the value before "
+                            f"rendering it.")
+                    if vname == "tablet":
+                        for b in page.query_selector_all("button")[:12]:
+                            try:
+                                if b.is_visible():
+                                    b.click(timeout=1500)
+                                    page.wait_for_timeout(250)
+                            except Exception as e:
+                                problems.append(f"button not clickable: {str(e)[:160]}")
+                        page.screenshot(path=str(shot_path), type="jpeg", quality=70)
+                    else:
+                        phone_shot = str(shot_path).rsplit(".", 1)[0] + "-phone.jpg"
+                        page.screenshot(path=phone_shot, type="jpeg", quality=70)
+                    page.close()
                 browser.close()
         except ImportError:
             problems.append("playwright not installed in build job")
         finally:
             srv.shutdown()
-    return problems
+    if errors:
+        problems.append("runtime errors: " + " | ".join(dict.fromkeys(errors))[:600])
+    return list(dict.fromkeys(problems))[:14]
 
-def apk_compile_gate(dest_name, main_activity):
+# ------------------------------------------------------------------- apk
+def apk_compile_gate(dest_name, main_activity, apk_out=None):
     """Critic gate for android-apk: compile the bee's MainActivity.kt with
     the exact factory packaging template. Returns compiler errors as
-    problems so the repair round can fix them. Never publishes on failure."""
+    problems so the repair round can fix them. Never publishes on
+    failure. On success, copies the built APK to apk_out (if given) so
+    the emulator visual QA installs exactly what compiled."""
     import publish as publish_mod
     problems = []
     with tempfile.TemporaryDirectory() as td:
@@ -134,4 +493,70 @@ def apk_compile_gate(dest_name, main_activity):
             else:
                 tail = [l for l in out.splitlines() if l.strip()][-15:]
                 problems.append("APK compile failed: " + " | ".join(tail)[:1500])
+        elif apk_out:
+            apks = sorted((root / "app").rglob("*.apk"))
+            if apks:
+                Path(apk_out).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(apks[0], apk_out)
     return problems
+
+def _adb(args, timeout=60):
+    return subprocess.run(["adb"] + args, capture_output=True, text=True,
+                          timeout=timeout)
+
+def apk_screenshot(apk_path, shot_path, package, log=print):
+    """Best-effort emulator visual QA. Returns (status, detail):
+    'ok' screenshot saved; 'skip' emulator/infra unavailable (visible
+    reason, publish stays marked unjudged); 'crash' the app itself
+    failed to run or rendered blank (a real defect for repair).
+    Never raises."""
+    try:
+        if not apk_path or not Path(apk_path).exists():
+            return "skip", "compiled APK file not available for emulator QA"
+        if not shutil.which("adb"):
+            return "skip", "adb not available in build job (emulator step did not run)"
+        r = _adb(["devices"], timeout=30)
+        devices = [l.split("\t")[0] for l in r.stdout.splitlines()
+                   if "\tdevice" in l]
+        if not devices:
+            return "skip", ("no emulator device online (adb devices: "
+                            + (r.stdout.strip().replace("\n", "; ")[:200]
+                               or "empty") + ")")
+        log(f"critic bee: emulator QA on {devices[0]}, installing APK...")
+        r = _adb(["install", "-r", str(apk_path)], timeout=240)
+        if r.returncode != 0 or "Success" not in r.stdout:
+            tail = (r.stdout + r.stderr).strip()[-300:]
+            return "skip", f"adb install failed (infra; compile gate had passed): {tail}"
+        _adb(["logcat", "-c"], timeout=30)
+        _adb(["shell", "am", "start", "-n", f"{package}/.MainActivity"],
+             timeout=60)
+        alive = ""
+        for wait in (6, 5):
+            time.sleep(wait)
+            alive = _adb(["shell", "pidof", package], timeout=30).stdout.strip()
+            if alive:
+                break
+        if not alive:
+            logcat = _adb(["logcat", "-d"], timeout=60).stdout
+            fatal = [l.strip() for l in logcat.splitlines()
+                     if "FATAL EXCEPTION" in l or "AndroidRuntime" in l]
+            detail = " | ".join(fatal[:6])[:600] or "no logcat fatal found"
+            return "crash", (f"app process exited after launch "
+                             f"({package}). Logcat: {detail}")
+        shot = subprocess.run(["adb", "exec-out", "screencap", "-p"],
+                              capture_output=True, timeout=60)
+        if shot.returncode != 0 or len(shot.stdout) < 1000:
+            return "skip", (f"screencap failed or empty "
+                            f"({len(shot.stdout)} bytes, rc={shot.returncode})")
+        Path(shot_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(shot_path).write_bytes(shot.stdout)
+        if len(shot.stdout) < 6000:
+            return "crash", (f"emulator screenshot is near-blank "
+                             f"({len(shot.stdout)} bytes PNG). The app "
+                             f"likely drew nothing or a solid screen.")
+        log(f"critic bee: emulator screenshot saved ({len(shot.stdout)} bytes)")
+        return "ok", f"screenshot captured in emulator ({len(shot.stdout)} bytes)"
+    except subprocess.TimeoutExpired as e:
+        return "skip", f"emulator QA timed out ({e.timeout}s step)"
+    except Exception as e:
+        return "skip", f"emulator QA error ({type(e).__name__}: {str(e)[:200]})"

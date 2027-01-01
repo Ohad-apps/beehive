@@ -27,7 +27,8 @@ LIMITER = ratelimit.RateLimiter(log=lambda *a: print(*a, flush=True))
 status = {"issue": None, "title": "", "type": "web", "destination": "",
           "bees": {b: {"state": "waiting", "seconds": 0, "thinking": ""}
                    for b in ("designer", "engineer", "programmer", "critic")},
-          "result": "", "judge": "", "fallbacks": [], "started": int(time.time()),
+          "result": "", "judge": "", "judge_model": SUPER, "genre": "",
+          "apk_visual_qa": "", "fallbacks": [], "started": int(time.time()),
           "rate": {"limit_per_minute": ratelimit.MAX_PER_MINUTE,
                    "requests_total": 0, "peak_per_minute": 0,
                    "queued_wait_s": 0.0}}
@@ -146,56 +147,84 @@ You receive a product request. Output a concrete design spec in English:
 screens, layout (exact regions and hierarchy), visual language (colors as
 hex, typography, spacing), every control and what it does, interactions,
 empty/loading/error states, and what must be visible without scrolling.
-Be specific enough that an engineer can plan the build without guessing.
-No code."""
+Classify the genre-pack (game, utility, or dashboard) and include its
+mandatory sections: game = "Core loop:", "Balance numbers:" (at least 3
+numbers with units, e.g. speed 220 px, damage 15 hp, spawn every
+2 seconds), "Difficulty curve:", "Win/lose:" reachable end conditions;
+dashboard = metric list with units; utility = input -> action -> result.
+Layout must fit phone 390x844 and tablet 1280x800 with no overlapping
+controls or panels and no empty panels. Be specific enough that an
+engineer can plan the build without guessing. No code."""
 ENGINEER_SYS = """You are the engineer bee in the beehive software factory.
 You receive a product request and a design spec. Output a practical build
 plan in English: file structure, element ids, functions and their contracts,
 data model, implementation order, edge cases, and acceptance checks that can
 be verified by clicking and measuring. For web apps the files are exactly
 index.html, style.css, app.js. For android-apk the file is exactly one
-MainActivity.kt with programmatic UI, no Compose, no AndroidX. No code,
-only the plan."""
+MainActivity.kt with programmatic UI, no Compose, no AndroidX.
+Acceptance checks must include the genre checklist (game: core loop,
+balance numbers with units, difficulty curve, reachable win/lose,
+restart; dashboard: values with units, chart/table; utility: input,
+action, result) and layout at 390x844 and 1280x800: no overlapping
+controls/panels, no empty panels, primary control above the fold,
+canvas/scene drawn immediately on load. No code, only the plan."""
 PROGRAMMER_PROMPT = """You are the programmer bee in the beehive factory.
 Build the app described in context/issue.md, following context/design.md
 and context/plan.md exactly.
 Rules: English only in UI and code. Web: write only index.html, style.css,
 app.js. Every id and function named in the plan must exist with that exact
 name; never call a function you did not define. No external libraries or
-CDNs. The whole app must fit its viewport without horizontal scrolling.
+CDNs. The whole app must fit phone 390x844 and tablet 1280x800 without
+horizontal scrolling, overlapping controls/panels, empty panels, or the
+primary control below the fold; a game fits one screen at both sizes.
+Draw the canvas/scene immediately on load. Games: show balance numbers
+with units in the HUD, a difficulty curve, reachable win/lose, restart.
 Android: write only MainActivity.kt in the workspace root (no app/ folder, no gradle files, no manifest; the factory packages the APK and compile-checks it, feeding compiler errors back for repair). Use plain android.app.Activity + custom android.view.View with Canvas drawing and programmatic UI. Do NOT use Compose. Every import must be exact; use Float literals (1f) where Float is expected. Landscape.
 Run node --check app.js before finishing (web). Do not stop until the
 acceptance checks in the plan pass."""
 
-def visual_judge(shot, design):
-    """Returns (verdict_text, judged_bool). 503 -> unjudged, publish marked."""
-    img = base64.b64encode(Path(shot).read_bytes()).decode()
+def visual_judge(shot, design, genre="utility", issue=""):
+    """Returns (verdict_text, judged_bool). Judge model is SUPER (vision);
+    a 503 is retried once after a short wait, then the build publishes
+    clearly marked unjudged. No fallback vision model is wired: live
+    probes on 2027-01-01 found no alternative NVIDIA vision model that
+    answers an image request (see status/report), so a labelled route
+    to a dead model would only add latency."""
+    raw = Path(shot).read_bytes()
+    mime = "image/png" if raw[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+    img = base64.b64encode(raw).decode()
     body = {"model": SUPER, "max_tokens": 4096, "temperature": 0.2,
             "messages": [{"role": "user", "content": [
-                {"type": "text", "text":
-                 "You are the critic bee. Judge this app screenshot against the "
-                 "design spec. Reply PASS or FAIL on the first line, then list "
-                 "concrete defects (overlap, clipping, blank areas, hierarchy, "
-                 "unreadable text). Design spec:\n" + design[:6000]},
+                {"type": "text",
+                 "text": gates.judge_prompt(genre, design, issue)},
                 {"type": "image_url",
-                 "image_url": {"url": "data:image/jpeg;base64," + img}}]}]}
-    req = urllib.request.Request(API, data=json.dumps(body).encode(),
-        headers={"Authorization": "Bearer " + os.environ["NVIDIA_API_KEY"],
-                 "Content-Type": "application/json"})
-    LIMITER.acquire("critic bee visual judge")  # queues, never drops
-    try:
-        with urllib.request.urlopen(req, timeout=300) as r:
-            data = json.load(r)
-        return data["choices"][0]["message"].get("content") or "", True
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:300]
-        log(f"critic bee: visual judge HTTP {e.code}: {detail}")
-        if e.code == 503:
-            return f"visual judge unavailable (503): {detail}", False
-        return f"visual judge error HTTP {e.code}: {detail}", False
-    except Exception as e:
-        log(f"critic bee: visual judge failed: {e}")
-        return f"visual judge failed: {e}", False
+                 "image_url": {"url": f"data:{mime};base64," + img}}]}]}
+    last = ""
+    for attempt in (1, 2):
+        req = urllib.request.Request(API, data=json.dumps(body).encode(),
+            headers={"Authorization": "Bearer " + os.environ["NVIDIA_API_KEY"],
+                     "Content-Type": "application/json"})
+        LIMITER.acquire("critic bee visual judge")  # queues, never drops
+        try:
+            with urllib.request.urlopen(req, timeout=300) as r:
+                data = json.load(r)
+            log(f"critic bee: visual judge answered (model {SUPER}, "
+                f"attempt {attempt})")
+            return data["choices"][0]["message"].get("content") or "", True
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:300]
+            log(f"critic bee: visual judge HTTP {e.code} "
+                f"(attempt {attempt}/2): {detail}")
+            last = f"visual judge unavailable (HTTP {e.code}): {detail}"
+            if e.code != 503:
+                break
+        except Exception as e:
+            log(f"critic bee: visual judge failed (attempt {attempt}/2): {e}")
+            last = f"visual judge failed: {e}"
+            break
+        if attempt == 1:
+            time.sleep(15)
+    return last, False
 
 def main():
     title = os.environ.get("ISSUE_TITLE", "")
@@ -203,7 +232,9 @@ def main():
     status["issue"] = int(os.environ.get("ISSUE_NUMBER", "0") or 0)
     status["title"] = title
     typ, dest_kind, dest_name = parse_issue(title, body)
+    genre = gates.detect_genre(f"{title}\n{body}")
     status["type"], status["destination"] = typ, f"{dest_kind}:{dest_name}"
+    status["genre"] = genre
     save_status()
     exists = repo_exists(dest_name)
     if dest_kind == "new" and exists is True:
@@ -212,7 +243,7 @@ def main():
         log(f"warning: destination Ohad-apps/{dest_name} already exists; upgrading in place")
     if dest_kind == "existing" and exists is False:
         raise SystemExit(f"destination repo Ohad-apps/{dest_name} does not exist")
-    log(f"beehive build: type={typ} destination={dest_kind}:{dest_name} issue=#{status['issue']}")
+    log(f"beehive build: type={typ} genre={genre} destination={dest_kind}:{dest_name} issue=#{status['issue']}")
     save_status()
 
     design = run_bee("designer", lambda: Bee("designer").call(
@@ -240,27 +271,84 @@ def main():
 
     def critic_round():
         problems, files = programmer.validate_workspace(ws)
-        if typ == "android-apk" and not problems and "MainActivity.kt" in files:
+        validate_ok = not problems
+        if validate_ok:
+            code_text = "\n".join(files.values())
+            problems += gates.genre_problems(
+                genre, body, design + "\n" + plan, code_text)
+        if typ == "android-apk" and validate_ok \
+                and "MainActivity.kt" in files:
+            # Compile even when genre defects exist, so one repair round
+            # gets the full defect list.
             log("critic bee: compiling APK with factory packaging template...")
-            problems += gates.apk_compile_gate(dest_name, files["MainActivity.kt"])
-            log("critic bee: APK compile " + ("passed" if not problems else "FAILED"))
-        if typ == "web" and not problems:
-            problems += gates.static_gates(files)
-            if not problems:
-                problems += gates.browser_gates(files, OUT / "screenshot.jpg")
-        return problems, files
+            compile_problems = gates.apk_compile_gate(
+                dest_name, files["MainActivity.kt"],
+                apk_out=OUT / "app-debug.apk")
+            problems += compile_problems
+            log("critic bee: APK compile "
+                + ("passed" if not compile_problems else "FAILED"))
+        if typ == "web" and validate_ok and files.get("index.html"):
+            static_problems = gates.static_gates(files)
+            problems += static_problems
+            if not static_problems:
+                problems += gates.browser_gates(
+                    files, OUT / "screenshot.jpg", genre=genre)
+        return list(dict.fromkeys(problems)), files
+
+    def maybe_judge(files):
+        """Visual QA once mechanical gates pass. Returns problems (empty
+        when judged PASS or visibly unjudged). Web: Playwright tablet
+        screenshot. APK: best-effort emulator screenshot; emulator
+        failure is a visible skip (publish marked unjudged), an app
+        crash/blank screen is a repair defect."""
+        if typ == "web":
+            shot = OUT / "screenshot.jpg"
+            if not shot.exists():
+                status["judge"] = "unjudged: no web screenshot was captured"
+                save_status()
+                return []
+        else:
+            m = re.search(r"(?m)^package\s+([\w.]+)",
+                          files.get("MainActivity.kt", ""))
+            package = m.group(1) if m else \
+                f"com.ohadapps.{dest_name.replace('-', '')}"
+            shot = OUT / "screenshot.png"
+            qa_status, detail = gates.apk_screenshot(
+                OUT / "app-debug.apk", shot, package, log=log)
+            if qa_status == "skip":
+                status["apk_visual_qa"] = f"skipped: {detail}"
+                status["judge"] = f"unjudged: APK visual QA skipped: {detail}"
+                log(f"critic bee: APK visual QA SKIPPED (visible): {detail}")
+                save_status()
+                return []
+            if qa_status == "crash":
+                status["apk_visual_qa"] = f"failed: {detail}"
+                save_status()
+                return [f"APK visual QA: {detail} Fix: make the app "
+                        f"launch and draw its first screen immediately "
+                        f"(check onCreate, view setup and draw code)."]
+            status["apk_visual_qa"] = detail
+        verdict, judged = visual_judge(shot, design, genre=genre,
+                                       issue=f"{title}\n{body}")
+        if judged:
+            status["judge"] = verdict[:1000]
+            save_status()
+            if verdict.strip().upper().startswith("FAIL"):
+                return ["visual judge FAIL: " + verdict[:800]]
+            return []
+        status["judge"] = "unjudged: " + verdict[:500]
+        save_status()
+        return []
 
     def build_and_critic():
         stats = program()
         problems, files = critic_round()
-        verdict, judged = ("", False)
-        if typ == "web" and not problems:
-            verdict, judged = visual_judge(OUT / "screenshot.jpg", design)
-            status["judge"] = verdict[:1000]
-            if judged and verdict.strip().upper().startswith("FAIL"):
-                problems = ["visual judge FAIL: " + verdict[:800]]
-            elif not judged:
-                status["judge"] = "skipped-503-unjudged: " + verdict[:500]
+        judge_fails = 0
+        last_judge_problems = []
+        if not problems:
+            problems = maybe_judge(files)
+            last_judge_problems = problems
+            judge_fails += bool(problems)
         for repair_round in range(12):
             if not problems:
                 break
@@ -277,11 +365,15 @@ def main():
             except Exception as e:
                 log(f"critic bee: repair round errored ({str(e)[:200]}), re-checking workspace")
             problems, files = critic_round()
-            if typ == "web" and not problems and judged:
-                verdict, judged2 = visual_judge(OUT / "screenshot.jpg", design)
-                status["judge"] = verdict[:1000]
-                if judged2 and verdict.strip().upper().startswith("FAIL"):
-                    problems = ["visual judge FAIL after repair: " + verdict[:800]]
+            if not problems and judge_fails < 3:
+                problems = maybe_judge(files)
+                last_judge_problems = problems
+                judge_fails += bool(problems)
+            elif not problems and judge_fails >= 3:
+                # Judge failed the build 3 times: fail visibly instead
+                # of publishing a judged-bad app or burning more rounds.
+                problems = last_judge_problems
+                break
         return problems, files
 
     # programmer + critic share the repair loop; mark both bees

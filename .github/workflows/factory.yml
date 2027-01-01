@@ -29,13 +29,44 @@ jobs:
         run: |
           pip install --quiet playwright
           playwright install --with-deps chromium
-      - name: designer, engineer, programmer, critic bees
+      - name: designer, engineer, programmer, critic bees (web)
+        if: ${{ !contains(github.event.issue.body, 'android-apk') }}
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: python3 scripts/factory.py
+      # android-apk only: same factory, but inside an emulator session so
+      # the critic can install the compiled APK, screenshot it and feed
+      # the visual judge. Best-effort: if the emulator dies while the
+      # bees work, gates.apk_screenshot reports a visible skip and the
+      # publish is marked unjudged; mechanical gates still apply.
+      - name: enable KVM (android-apk emulator QA)
+        if: ${{ contains(github.event.issue.body, 'android-apk') }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: designer, engineer, programmer, critic bees (android-apk, emulator QA)
+        if: ${{ contains(github.event.issue.body, 'android-apk') }}
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            adb shell wm size 1600x1000 || true
+            python3 scripts/factory.py
       - name: upload build output
         if: always()
         uses: actions/upload-artifact@v4

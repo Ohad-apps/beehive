@@ -169,6 +169,12 @@ jobs:
     }
 
 
+def is_unjudged(status):
+    """Visual judge did not run (NVIDIA 503, emulator QA skipped, no
+    screenshot): publish is allowed only clearly marked UNJUDGED."""
+    judge = status.get("judge", "") or ""
+    return judge.startswith(("unjudged", "skipped-503-unjudged"))
+
 def main():
     pat = os.environ.get("BEEHIVE_GITHUB_TOKEN", "")
     gh = os.environ.get("GITHUB_TOKEN", "")
@@ -180,7 +186,7 @@ def main():
                   "result": f"build job produced no status.json ({e})"}
     dest_kind, dest_name = status["destination"].split(":", 1)
     repo = f"{ORG}/{dest_name}"
-    unjudged = status.get("judge", "").startswith("skipped-503-unjudged")
+    unjudged = is_unjudged(status)
     lines = [f"## Beehive report for issue #{issue}", ""]
     for bee in ("designer", "engineer", "programmer", "critic"):
         b = status.get("bees", {}).get(bee, {"state": "unknown"})
@@ -189,11 +195,17 @@ def main():
             lines.append(f"  - thinking excerpt: {b['thinking'][:600]}")
     if status.get("fallbacks"):
         lines.append("- model fallbacks (visible): " + "; ".join(status["fallbacks"]))
+    if status.get("genre"):
+        lines.append(f"- genre-pack: {status['genre']}")
+    if status.get("apk_visual_qa"):
+        lines.append("- APK visual QA: " + status["apk_visual_qa"][:400])
     if unjudged:
-        lines.append("- **visual judge skipped (NVIDIA 503): published UNJUDGED.** "
-                     "Mechanical gates passed; quality is not verified.")
+        lines.append("- **visual judge did not run: published UNJUDGED.** "
+                     "Reason: " + status.get("judge", "")[:400] +
+                     " Mechanical gates passed; quality is not verified.")
     elif status.get("judge"):
-        lines.append("- visual judge: " + status["judge"][:600])
+        lines.append("- visual judge (" + status.get("judge_model", "?") +
+                     "): " + status["judge"][:600])
 
     result_ok = status.get("result") == "built, ready to publish"
     if result_ok:
