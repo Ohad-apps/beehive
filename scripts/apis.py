@@ -34,6 +34,10 @@ for _a in APIS:
 # image CDNs the catalog itself lists are already covered above.
 _ALLOWED_NON_API_HOSTS = {
     "fonts.googleapis.com", "fonts.gstatic.com",
+    # XML/SVG namespaces and schema identifiers are not network
+    # calls; flagging them was a false positive on inline SVG.
+    "www.w3.org", "w3.org", "schema.org", "www.schema.org",
+    "localhost", "127.0.0.1",
 }
 
 _URL_RE = re.compile(r"https?://[^\s\"'`<>)\]]+")
