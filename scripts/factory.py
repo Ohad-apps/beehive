@@ -378,6 +378,12 @@ seconds; asserting a finished state without setting a short
 duration and waiting long enough. Prefer asserting direction and
 state transitions (timer decreased, screen changed) over exact
 end values that need long waits.
+ROLES: use the real accessibility role for the planned element:
+number input = spinbutton (not textbox), text input = textbox,
+select = combobox, checkbox = checkbox, range = slider, button =
+button, heading = heading, status line = status. State each
+input's type and its exact label text in the plan; the label is
+the accessible name.
 ```beehive-scenarios
 [{"id":"AC1","criterion":"Given/When/Then text","steps":[{"action":"click","role":"button","name":"Start"},{"action":"wait","ms":1000},{"action":"assertState","path":"score","gt":0}]}]
 ```
@@ -404,7 +410,10 @@ Run node --check app.js before finishing (web). The critic exercises sealed acce
 build the full behavior in the plan, never special-case a test.
 Use the exact control labels, headings and status text named in
 the plan verbatim as accessible names; make each label unique so
-no other control's label contains it.
+no other control's label contains it. Every input/select needs
+a real <label for="id"> or aria-label with that exact text (a
+placeholder alone is not an accessible name). Number inputs have
+role spinbutton; text inputs textbox; selects combobox.
 Do not stop until the app works end to end.
 QA CONTRACT (web): expose window.__appState (plain object, updated
 every frame/state change: screen, score, distance, timer, alive as
