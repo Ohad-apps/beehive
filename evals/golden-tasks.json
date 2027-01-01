@@ -1,0 +1,17 @@
+{
+  "purpose": "Frozen benchmark briefs. Rerun a subset after any factory/prompt change and record pass rate, verdict (judged/unjudged), repair rounds and wall time. A benchmark with a skipped judge is not a pass.",
+  "tasks": [
+    {"id": "web-utility-timer", "type": "web", "genre": "utility",
+     "brief": "Focus timer with preset durations, start/pause/reset, session count and a clear finished state."},
+    {"id": "web-game-snake", "type": "web", "genre": "game",
+     "brief": "Snake game: arrow/touch controls, score with units, speed increases per level, game over and restart."},
+    {"id": "web-dashboard-weather", "type": "web", "genre": "dashboard",
+     "brief": "Weather dashboard from a catalog CORS-ok API with loading and visible error states, metrics with units."},
+    {"id": "web-utility-converter", "type": "web", "genre": "utility",
+     "brief": "Unit converter with input, category select, convert action and labelled result."},
+    {"id": "apk-game-tap-target", "type": "android-apk", "genre": "game",
+     "brief": "Tap-target game: moving target, score, timer, difficulty curve, game over and restart. Landscape."},
+    {"id": "apk-utility-counter", "type": "android-apk", "genre": "utility",
+     "brief": "Tally counter with increment/decrement/reset and a large readable count. Landscape."}
+  ]
+}
