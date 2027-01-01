@@ -149,6 +149,53 @@ class PlanTest {
     }
 
     @Test
+    fun duplicateQuestionsAndOptionsAreDropped() {
+        val json = """{"questions":[
+            {"id":"a","question":"Controls?","options":["Touch","Touch","Keys"],"recommended":0},
+            {"id":"b","question":"controls?","options":["Touch","Keys"],"recommended":0},
+            {"id":"c","question":"Goal?","options":["Endless","Levels"],"recommended":1}
+        ]}"""
+        val questions = parseQuestions(json)
+        assertEquals(2, questions.size)
+        assertEquals(2, questions[0].options.size)
+        assertEquals("Goal?", questions[1].question)
+    }
+
+    @Test
+    fun memoryCapKeepsDecisionsOverChatter() {
+        val decision = "Q: Controls? -> Joystick (rejected: Touch)"
+        val entries = listOf(decision) +
+            (1..200).map { "User said: filler $it " + "x".repeat(60) }
+        val capped = capMemory(entries)
+        assertTrue(capped.contains(decision))
+        assertTrue(capped.sumOf { it.length + 2 } <= MEMORY_MAX_CHARS)
+    }
+
+    @Test
+    fun draftAndCritiqueSeeMemory() {
+        val memory = listOf("Q: Controls? -> Joystick (rejected: Touch)")
+        val draft = draftPrompt(
+            transcript = "User: a game",
+            plan = null,
+            constitution = "",
+            memory = memory,
+            type = "web",
+            destinationKind = "new",
+            destinationRepo = "app"
+        )
+        assertTrue(draft.contains("rejected: Touch"))
+        assertTrue(draft.contains("never reintroduce"))
+        val critique = critiquePrompt(
+            transcript = "User: a game",
+            memory = memory,
+            planContext = "",
+            draftJson = "{}"
+        )
+        assertTrue(critique.contains("disagreeable critic"))
+        assertTrue(critique.contains("rejected: Touch"))
+    }
+
+    @Test
     fun memoryCapsAndReachesPrompt() {
         val many = (1..200).map { "entry $it " + "x".repeat(80) }
         val capped = capMemory(many)
