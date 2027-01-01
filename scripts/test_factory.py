@@ -172,9 +172,10 @@ joined = " ".join(bad_game)
 for needle in ("core loop", "balance numbers", "difficulty curve",
                "win/lose", "restart"):
     assert needle in joined, (needle, bad_game)
-assert gates.genre_problems(
+dash_probs = gates.genre_problems(
     "dashboard", "metrics", "cards",
-    "<canvas></canvas> cpu 72% mem 1.2 kg latency 340 ms") == []
+    "<canvas></canvas> cpu 72% mem 1.2 kg latency 340 ms")
+assert dash_probs == [], dash_probs
 assert gates.genre_problems("dashboard", "metrics", "cards",
                             "<div>42</div>")
 assert gates.genre_problems(

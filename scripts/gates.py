@@ -197,9 +197,10 @@ def blank_page_problem(stats, label):
 
 # ----------------------------------------------------------------- genre
 UNIT_NUMBER = re.compile(
-    r"\b\d+(?:\.\d+)?\s*(?:px|ms|seconds?|secs?|points?|pts|hp|health|"
-    r"lives|coins?|%|km/h|mph|kg|minutes?|mins?|hours?|levels?|waves?|"
-    r"damage|units?|meters?|metres?|dollars?|\$|°c|°f)\b", re.I)
+    r"\b\d+(?:\.\d+)?\s*(?:(?:px|ms|seconds?|secs?|points?|pts|hp|"
+    r"health|lives|coins?|km/h|mph|kg|minutes?|mins?|hours?|levels?|"
+    r"waves?|damage|units?|meters?|metres?|dollars?)\b|%|°c|°f)"
+    r"|\$\s?\d", re.I)
 
 def detect_genre(text):
     t = (text or "").lower()
