@@ -766,7 +766,10 @@ def scenario_plan_problems(scenarios, public_plan):
             target = st.get("name") or (
                 st.get("text") if st.get("action") in
                 ("click", "fill", "assertVisible",
-                 "assertNotVisible") else None)
+                 "assertNotVisible", "assertText") else None)
+            if st.get("action") == "assertState" and \
+                    isinstance(st.get("equals"), str):
+                target = st["equals"]
             if target and str(target).lower() not in plan_l:
                 problems.append(
                     f"scenario[{sc.get('id', '?')}]: target "
