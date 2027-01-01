@@ -11,190 +11,335 @@
   },
   "engineer": {
    "state": "done",
-   "seconds": 44.7,
-   "thinking": "The user wants me to create a build plan for a Focus Timer web app based on the detailed design spec provided. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. The plan must end with a sealed acceptance block containing 3-8 scenarios.\n\nLet me analyze the design spec carefully and create a comprehensive build plan.\n\nKey requirements from the spec:\n- Web app with index.html, style.css, app.js\n- Preset durations: 5, 15, 25 minutes + custom input (1-120)\n- Start, Pause, Reset controls\n- Large mm:ss countdown, progress ring, status line (Ready/Running/Paused/Finished)\n- Completed sessions counter\n- window.__appState updated on every change\n- Responsive: phone 390x844 and tablet 1280x800\n- No external APIs/libraries\n- English only\n- Utility genre: Input \u2192 Action \u2192 Result\n\nI need to create:\n1. File structure\n2. Element IDs (from the spec)\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist and layout checks)\n8. Sealed acceptance block with scenarios\n\nThe spec already provides detailed element IDs and structure. I'll organize the plan accordingly.\n\nFor the sealed acceptance block, I need 3-8 scenarios with Given/When/Then format, using the exact labels/text from the plan prose. The spec mentions specific button labels: \"Start\", \"Pause\", \"Reset\", \"Resume\", \"Start again\", preset buttons \"5 min\", \"15 min\", \"25 min\", status texts \"Ready\", \"Running\", \"Paused\", \"Finished\", and \"Completed sessions: X\".\n\nLet me craft the plan now.",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+   "seconds": 0,
+   "thinking": "resumed from checkpoint; bee not re-run"
   },
   "programmer": {
    "state": "done",
-   "seconds": 543.7,
-   "thinking": "reasoning chars: 0, steps: 7",
+   "seconds": 3530.6,
+   "thinking": "reasoning chars: 0, steps: 15",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "critic": {
    "state": "failed",
-   "seconds": 543.7,
+   "seconds": 3530.6,
    "thinking": ""
   }
  },
- "result": "critic failed: acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No button with the planned accessible name exists; use the exact labels/headings/status text named in the plan, verbatim.. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC3]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No button with the planned accessible name exists; use the exact labels/headings/status text named in the plan, v",
+ "result": "critic failed: acceptance[AC3]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC5]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC6]: sealed acceptance check failed (text): expected visible text/state feedback was missing after an interaction; show clear result/status text for every act",
  "judge": "",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
  "genre": "utility",
  "apk_visual_qa": "",
  "fallbacks": [],
- "warnings": [],
+ "warnings": [
+  "click[tablet 1280x800]: button #btn-reset \"Reset\" is disabled on load; skipped (not a defect by itself)."
+ ],
  "failure": {
   "category": "model-fixable",
   "stage": "critic bee",
-  "detail": "acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No button with the planned accessible name exists; use the exact labels/headings/status text named in the plan, verbatim.. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC3]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly",
+  "detail": "acceptance[AC3]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC5]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, d",
   "retryable": false
  },
  "ledger": [
   {
    "event": "checkpoint",
-   "at": 1798833905,
+   "at": 1798835119,
    "name": "meta.json",
    "sha": "6d27a08f847c"
   },
   {
    "event": "resume",
-   "at": 1798833905,
+   "at": 1798835119,
    "artifacts": [
-    "design.md"
+    "acceptance.json",
+    "critic.json",
+    "design.md",
+    "files.json",
+    "plan.md"
    ]
   },
   {
    "event": "bee-resumed",
-   "at": 1798833905,
+   "at": 1798835119,
    "bee": "designer",
    "artifact": "design.md"
   },
   {
    "event": "checkpoint",
-   "at": 1798833905,
+   "at": 1798835119,
    "name": "design.md",
    "sha": "3d88b395cd99"
   },
   {
-   "event": "bee-call",
-   "at": 1798833950,
+   "event": "bee-resumed",
+   "at": 1798835119,
    "bee": "engineer",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 11566
-  },
-  {
-   "event": "bee-done",
-   "at": 1798833950,
-   "bee": "engineer"
+   "artifact": "plan.md+acceptance.json"
   },
   {
    "event": "checkpoint",
-   "at": 1798833950,
+   "at": 1798835119,
    "name": "plan.md",
    "sha": "53dd4396a788"
   },
   {
    "event": "checkpoint",
-   "at": 1798833950,
+   "at": 1798835119,
    "name": "acceptance.json",
    "sha": "b9334ecf66fb"
   },
   {
    "event": "acceptance-sealed",
-   "at": 1798833950,
+   "at": 1798835119,
    "count": 8
   },
   {
-   "event": "programmer-run",
-   "at": 1798834151,
-   "steps": 28,
-   "attempts": 1,
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+   "event": "programmer-resumed",
+   "at": 1798835119,
+   "files": [
+    "index.html",
+    "style.css",
+    "app.js"
+   ]
   },
   {
    "event": "checkpoint",
-   "at": 1798834168,
-   "name": "files.json",
-   "sha": "74c243da2f10"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798834168,
-   "name": "critic.json",
-   "sha": "cba4aa577cd3"
-  },
-  {
-   "event": "critic-round",
-   "at": 1798834168,
-   "problems": 6
-  },
-  {
-   "event": "programmer-run",
-   "at": 1798834277,
-   "steps": 10,
-   "attempts": 1,
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798834293,
+   "at": 1798835162,
    "name": "files.json",
    "sha": "35236cdb2650"
   },
   {
    "event": "checkpoint",
-   "at": 1798834293,
+   "at": 1798835162,
    "name": "critic.json",
-   "sha": "cba4aa577cd3"
+   "sha": "a8b16fd235ca"
   },
   {
    "event": "critic-round",
-   "at": 1798834293,
-   "problems": 6
+   "at": 1798835162,
+   "problems": 4
   },
   {
    "event": "programmer-run",
-   "at": 1798834359,
-   "steps": 10,
+   "at": 1798835960,
+   "steps": 25,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798834375,
+   "at": 1798836003,
    "name": "files.json",
-   "sha": "c1397d91b7be"
+   "sha": "7cd3256a7cf0"
   },
   {
    "event": "checkpoint",
-   "at": 1798834375,
+   "at": 1798836003,
    "name": "critic.json",
-   "sha": "cba4aa577cd3"
+   "sha": "a8b16fd235ca"
   },
   {
    "event": "critic-round",
-   "at": 1798834375,
-   "problems": 6
+   "at": 1798836003,
+   "problems": 4
   },
   {
    "event": "programmer-run",
-   "at": 1798834477,
-   "steps": 7,
+   "at": 1798836263,
+   "steps": 29,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798834494,
+   "at": 1798836306,
    "name": "files.json",
-   "sha": "35236cdb2650"
+   "sha": "7cd3256a7cf0"
   },
   {
    "event": "checkpoint",
-   "at": 1798834494,
+   "at": 1798836306,
    "name": "critic.json",
-   "sha": "cba4aa577cd3"
+   "sha": "a8b16fd235ca"
   },
   {
    "event": "critic-round",
-   "at": 1798834494,
-   "problems": 6
+   "at": 1798836306,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798836699,
+   "steps": 32,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798836737,
+   "name": "files.json",
+   "sha": "02347b24bac6"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798836737,
+   "name": "critic.json",
+   "sha": "b4bb372c7e4b"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798836737,
+   "problems": 13
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798836949,
+   "steps": 19,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798836992,
+   "name": "files.json",
+   "sha": "a593cba69332"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798836992,
+   "name": "critic.json",
+   "sha": "a8b16fd235ca"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798836992,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798837297,
+   "steps": 17,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798837340,
+   "name": "files.json",
+   "sha": "a593cba69332"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798837340,
+   "name": "critic.json",
+   "sha": "a8b16fd235ca"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798837340,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798837665,
+   "steps": 18,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798837702,
+   "name": "files.json",
+   "sha": "a87e17873326"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798837702,
+   "name": "critic.json",
+   "sha": "b4bb372c7e4b"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798837702,
+   "problems": 13
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798838032,
+   "steps": 21,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798838075,
+   "name": "files.json",
+   "sha": "a5a21a83d441"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798838075,
+   "name": "critic.json",
+   "sha": "a8b16fd235ca"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798838075,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798838397,
+   "steps": 18,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798838440,
+   "name": "files.json",
+   "sha": "a5a21a83d441"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798838440,
+   "name": "critic.json",
+   "sha": "a8b16fd235ca"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798838440,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798838606,
+   "steps": 15,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798838649,
+   "name": "files.json",
+   "sha": "8ee6a2672d16"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798838649,
+   "name": "critic.json",
+   "sha": "a8b16fd235ca"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798838649,
+   "problems": 4
   },
   {
    "event": "repair-early-stop",
-   "at": 1798834494,
-   "round": 3
+   "at": 1798838649,
+   "round": 9
   }
  ],
  "checkpoints": {
@@ -202,8 +347,8 @@
   "design.md": "3d88b395cd99",
   "plan.md": "53dd4396a788",
   "acceptance.json": "b9334ecf66fb",
-  "files.json": "35236cdb2650",
-  "critic.json": "cba4aa577cd3"
+  "files.json": "8ee6a2672d16",
+  "critic.json": "a8b16fd235ca"
  },
  "acceptance": {
   "sealed": true,
@@ -219,14 +364,14 @@
    "AC8"
   ]
  },
- "resumed_from": "checkpoints ['design.md'] from a previous run of this issue (fingerprint 806a8b1527604158)",
- "repair_rounds": 3,
- "started": 1798833905,
+ "resumed_from": "checkpoints ['acceptance.json', 'critic.json', 'design.md', 'files.json', 'plan.md'] from a previous run of this issue (fingerprint 806a8b1527604158)",
+ "repair_rounds": 9,
+ "started": 1798835118,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 57,
-  "peak_per_minute": 15,
+  "requests_total": 324,
+  "peak_per_minute": 17,
   "queued_wait_s": 0.0,
-  "in_window_now": 6
+  "in_window_now": 3
  }
 }
