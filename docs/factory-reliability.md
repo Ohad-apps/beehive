@@ -120,3 +120,32 @@ and the per-type file allowlist, so no path traversal or workflow
 file can be pushed into a target repo. APK output only on
 explicit `Type: android-apk`. Only `ohadiyy` `[beehive]` issues
 trigger builds. No lessons are injected to the programmer.
+
+## Capabilities added in this upgrade, and why
+
+- **Sealed-key quality bar**: at least 3 scenarios, unique ids,
+  every scenario asserts an observable outcome, at least one
+  interacts with the primary flow. A one-check hidden key proves
+  nothing; coverage of primary/secondary/edge behavior is what
+  makes the key evidence.
+- **Run ledger + metrics**: per-bee model/seconds, repair rounds,
+  acceptance count, NVIDIA requests/peak/queued wait in
+  `status.json`, the issue report and the Projects registry.
+  Without per-run metrics, "next level" is unmeasurable and a
+  hierarchy change cannot be A/B judged.
+- **Golden-task set** (`evals/golden-tasks.json`): frozen briefs
+  across genres/types to rerun after platform/prompt changes,
+  recording pass rate, judged/unjudged, rounds and wall time.
+- **Checkpoint/resume + idempotent publish** (above): rerun costs
+  the failed bee, not the whole factory; publish twice is safe.
+- **Mutation spot-checks are fixtures, not a per-build tax**:
+  known-bad apps (overlay-intercepted button, instant game-over,
+  frozen screen, blank canvas, dead buttons) must fail the gates
+  in dry tests. That proves the gate catches planted faults
+  without burning model quota on every build.
+
+Not added, deliberately: more bees, parallel identical bees,
+self-review prompts, a second Ultra reviewer, lessons injected to
+the programmer, phone+tablet double judging (doubles judge-503
+exposure; mechanical gates already cover both viewports and the
+judge sees the tablet initial screen).
