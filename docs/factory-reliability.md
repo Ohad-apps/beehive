@@ -163,3 +163,16 @@ sealed name, defect signatures that keep acceptance ids distinct,
 and an early visible stop when the identical defect set survives
 three critic rounds on web builds. The hidden key hides steps and
 expected values, never the label contract.
+
+Second benchmark lesson (same issue, rerun): Playwright role-name
+matching is substring by default, so button "5 min" matched
+"15 min"/"25 min" too, and pre-validating scenario locators
+against the initial page rejected controls that legitimately
+appear later (Pause after Start, Resume after Pause) and
+assertNotVisible on a hidden control. Locators now use exact
+accessible names and are validated at the step that uses them.
+Resume also proved itself in that rerun: checkpoint artifact
+downloaded (after fixing auth forwarding on the signed-URL
+redirect), designer resumed, engineer re-ran, and the
+identical-defect early stop ended repair in 3 rounds instead of
+12.
