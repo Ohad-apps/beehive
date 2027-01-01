@@ -3,8 +3,10 @@
 
 Isolation contract:
 - Runs ONLY in the build job, in a workspace OUTSIDE the manager repo.
-- Subprocess environment is a whitelist: NVIDIA_API_KEY is the only
-  secret. No GITHUB_TOKEN / GH_TOKEN / BEEHIVE_* ever reaches OpenCode.
+- Subprocess environment is a whitelist: OpenCode sees only a dummy
+  key; the real NVIDIA key stays in the localhost rate-limit proxy,
+  which is pinned to POST /v1/chat/completions. No GITHUB_TOKEN /
+  GH_TOKEN / BEEHIVE_* ever reaches OpenCode.
 - File allowlist enforced twice: OpenCode permission rules (edit only
   index.html/style.css/app.js, bash only `node --check app.js`,
   external_directory/webfetch/task denied) AND a deterministic
@@ -97,10 +99,12 @@ def make_config(model, steps=DEFAULT_STEPS, base_url=NVIDIA_BASE_URL):
         "permission": {
             "edit": edit,
             "read": read,
+            # Exact commands only. A wildcard like
+            # "*node --check app.js*" would also allow
+            # "rm -rf .; node --check app.js".
             "bash": {"*": "deny",
                      "node --check app.js": "allow",
-                     "node --check ./app.js": "allow",
-                     "*node --check app.js*": "allow"},
+                     "node --check ./app.js": "allow"},
             "external_directory": "deny",
             "webfetch": "deny",
             "websearch": "deny",
@@ -187,6 +191,15 @@ def parse_event(line):
         return None
 
 
+def proxy_path_allowed(method, path):
+    """The proxy holds the real NVIDIA key, so it is pinned to the
+    one endpoint OpenCode needs. Any other method/path (models,
+    files, fine-tuning, path traversal) is refused before the key
+    or the rate limiter are touched."""
+    clean = (path or "").split("?", 1)[0]
+    return method == "POST" and clean in (
+        "/v1/chat/completions", "/chat/completions")
+
 class _RateLimitProxy:
     """Localhost proxy between OpenCode and NVIDIA.
 
@@ -208,6 +221,23 @@ class _RateLimitProxy:
                 pass
 
             def _forward(self):
+                if not proxy_path_allowed(self.command, self.path):
+                    outer.log(f"programmer proxy: REFUSED "
+                              f"{self.command} {self.path} "
+                              f"(pinned to POST "
+                              f"/v1/chat/completions)")
+                    payload = json.dumps(
+                        {"error": "beehive proxy: only POST "
+                                  "/v1/chat/completions is allowed"}
+                    ).encode()
+                    self.send_response(403)
+                    self.send_header("Content-Type",
+                                     "application/json")
+                    self.send_header("Content-Length",
+                                     str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else None
                 outer.log(f"programmer proxy: {self.command} {self.path} "
