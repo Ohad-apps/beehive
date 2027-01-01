@@ -391,6 +391,11 @@ absolute-zero style edge cases) the request did not ask for.
 Exact assertText strings and assertState equals values must be
 named verbatim in the plan prose. Invalid-input scenarios only
 when the planned input type can actually hold that input.
+DROPDOWNS: never click role option (From/To selects share option
+labels, so it resolves to 2 elements). Use {"action":"select",
+"role":"combobox","name":"<exact select label>","option":"<exact
+option label>"}; name select labels and option labels verbatim
+in the plan prose.
 ```beehive-scenarios
 [{"id":"AC1","criterion":"Given/When/Then text","steps":[{"action":"click","role":"button","name":"Start"},{"action":"wait","ms":1000},{"action":"assertState","path":"score","gt":0}]}]
 ```
