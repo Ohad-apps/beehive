@@ -187,3 +187,29 @@ and prefers direction/state-transition asserts; sanitized state
 feedback names the __appState field and needed direction without
 values. Web repair rounds cap at 6 (APK compile repair keeps
 12): gains concentrate early and each round is minutes.
+
+Fourth benchmark lesson (issue #6, Unit Converter): the first
+converter build passed 7/8 sealed scenarios, then repair rewrites
+regressed it to 8 defects. Fixes: sealed scope is 3-5 primary-flow
+scenarios with no invented requirements, fairness covers
+assertText and assertState equals strings, and a regression guard
+restores the best checkpoint and stops visibly when repair makes
+defects jump. Later attempts exposed scenario-design faults that
+are now rejected deterministically back to the engineer: clicking
+role option (From/To selects share option labels; use the select
+action on the combobox), filling non-numeric text into a
+spinbutton, and CSS-selector strings as accessible names.
+Selected tabs and form-value changes (swap) are not dead buttons.
+
+Benchmark results (2027-01-01/02): Unit Converter (issue #6,
+run 53212368677) published in ~10 minutes with 1 repair round,
+5 sealed scenarios, 44 NVIDIA requests (peak 17/min); site
+verified live, Pages built, projects.json entry present.
+Tap Bee Target APK (issue #7, run 53213551949) published in
+~15 minutes with 5 repair rounds, 3 sealed scenarios, 54
+requests (peak 13/min); emulator screenshot captured and the
+target repo released tap-bee-target.apk (apk-1). Both published
+UNJUDGED because the visual judge returned HTTP 503 (content
+safety screening unavailable): mechanical + sealed gates
+passed, visual quality is not verified, and neither counts as a
+judged quality pass.
