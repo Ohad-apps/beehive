@@ -14,7 +14,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,11 +40,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -148,6 +154,10 @@ class ChatUiState {
     var fixExpected by mutableStateOf("")
     var fixScreenshotNote by mutableStateOf("")
     var fixCount by mutableIntStateOf(0)
+
+    // Composer unified menu (+ attach / voice / actions).
+    var showComposerMenu by mutableStateOf(false)
+    var recentProjects by mutableStateOf<List<ProjectItem>>(emptyList())
 
     // Saved chats.
     var showHistory by mutableStateOf(false)
@@ -322,6 +332,12 @@ fun ChatPage(
         if (!state.loadedOnce) {
             state.loadedOnce = true
             state.history = local.listChats()
+        }
+        // Recent projects for the home stage (status chips).
+        try {
+            Api.fetchProjects()?.let { state.recentProjects = it }
+        } catch (ignored: Exception) {
+            // Home still works without the project list.
         }
     }
 
@@ -856,10 +872,16 @@ fun ChatPage(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    PageTitle(
-                        title = "Chat",
-                        subtitle = "Planning bee asks, you tap. " +
-                            "Nothing is sent until you approve the draft."
+                    Text(
+                        text = state.plan?.name?.ifBlank { null }
+                            ?: if (state.messages.isEmpty()) {
+                                "beehive"
+                            } else {
+                                "New build"
+                            },
+                        color = BeeMuted,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 GhostButton(text = "Chats") {
@@ -868,64 +890,18 @@ fun ChatPage(
                 }
                 Spacer(Modifier.width(8.dp))
                 GhostButton(text = "New chat", onClick = { newChat() })
-                Spacer(Modifier.width(8.dp))
-                BeeButton(
-                    text = "Draft issue",
-                    enabled = state.messages.isNotEmpty()
-                ) { state.rightPanel = "draft" }
-            }
-            Spacer(Modifier.height(10.dp))
-
-            // Quick actions, always available.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                GhostButton(
-                    text = "Draft now",
-                    enabled = state.messages.isNotEmpty() && !state.busy
-                ) { state.rightPanel = "draft" }
-                Spacer(Modifier.width(8.dp))
-                GhostButton(
-                    text = "Ask me more",
-                    enabled = state.messages.isNotEmpty() && !state.busy
-                ) {
-                    sendUserText(
-                        "Ask me more questions about the decisions that " +
-                            "still matter. Use question cards."
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                GhostButton(
-                    text = "Refine",
-                    enabled = state.messages.isNotEmpty() && !state.busy
-                ) {
-                    sendUserText(
-                        "Refine the plan: tighten scope to one vertical " +
-                            "slice, sharpen numbers and acceptance criteria, " +
-                            "and ask only about real forks that remain."
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                GhostButton(text = "Attach image") {
-                    imageLauncher.launch("image/*")
-                }
-                Spacer(Modifier.width(8.dp))
-                GhostButton(text = "Voice") {
-                    val granted = ContextCompat.checkSelfPermission(
-                        context, Manifest.permission.RECORD_AUDIO
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
-                        startVoice()
-                    } else {
-                        micPermissionLauncher.launch(
-                            Manifest.permission.RECORD_AUDIO
-                        )
+                if (state.messages.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    BeeButton(text = "Draft issue") {
+                        state.rightPanel = "draft"
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
 
             state.whereLeftOff?.let { line ->
-                Panel(modifier = Modifier.fillMaxWidth()) {
-                    Text(line, color = BeeText, fontSize = 14.sp)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(line, color = BeeMuted, fontSize = 14.sp)
                     Spacer(Modifier.height(8.dp))
                     Row {
                         ChoiceChip("Continue planning", false) {
@@ -947,7 +923,12 @@ fun ChatPage(
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (state.messages.isEmpty() && !state.busy) {
-                    EmptyChat(onPick = { state.input = it })
+                    EmptyChat(
+                        onPick = { state.input = it },
+                        recentProjects = state.recentProjects,
+                        recentChats = state.history,
+                        onOpenChat = { openSavedChat(it) }
+                    )
                 } else {
                     LazyColumn(
                         state = listState,
@@ -1032,7 +1013,7 @@ fun ChatPage(
 
             if (state.pendingImageBase64 != null) {
                 Spacer(Modifier.height(12.dp))
-                Panel(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "Image attached. What should the bees take from it?",
                         color = BeeText,
@@ -1092,9 +1073,83 @@ fun ChatPage(
                 Text(state.waitingText ?: "", color = BeeYellow, fontSize = 14.sp)
             }
 
+            // Unified + menu: attach, voice and planning actions
+            // live inside the composer, Gemini-style.
+            AnimatedVisibility(
+                visible = state.showComposerMenu,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = shrinkVertically(tween(150))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ChoiceChip("Attach image", false) {
+                        state.showComposerMenu = false
+                        imageLauncher.launch("image/*")
+                    }
+                    ChoiceChip("Voice", false) {
+                        state.showComposerMenu = false
+                        val granted = ContextCompat.checkSelfPermission(
+                            context, Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            startVoice()
+                        } else {
+                            micPermissionLauncher.launch(
+                                Manifest.permission.RECORD_AUDIO
+                            )
+                        }
+                    }
+                    if (state.messages.isNotEmpty()) {
+                        ChoiceChip("Ask me more", false) {
+                            state.showComposerMenu = false
+                            if (!state.busy) {
+                                sendUserText(
+                                    "Ask me more questions about the " +
+                                        "decisions that still matter. " +
+                                        "Use question cards."
+                                )
+                            }
+                        }
+                        ChoiceChip("Refine", false) {
+                            state.showComposerMenu = false
+                            if (!state.busy) {
+                                sendUserText(
+                                    "Refine the plan: tighten scope to " +
+                                        "one vertical slice, sharpen " +
+                                        "numbers and acceptance criteria, " +
+                                        "and ask only about real forks " +
+                                        "that remain."
+                                )
+                            }
+                        }
+                        ChoiceChip("Draft now", false) {
+                            state.showComposerMenu = false
+                            state.rightPanel = "draft"
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
-                OutlinedTextField(
+            // Floating pill composer. Send becomes Stop while the
+            // bee is streaming; the partial reply is kept.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(BeePanelAlt, RoundedCornerShape(28.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ComposerIconButton(
+                    glyph = "+",
+                    description = "Attach, voice and actions",
+                    selected = state.showComposerMenu
+                ) { state.showComposerMenu = !state.showComposerMenu }
+                TextField(
                     value = state.input,
                     onValueChange = { state.input = it },
                     modifier = Modifier
@@ -1118,23 +1173,62 @@ fun ChatPage(
                     },
                     minLines = 1,
                     maxLines = 5,
-                    colors = beeTextFieldColors()
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedTextColor = BeeText,
+                        unfocusedTextColor = BeeText,
+                        cursorColor = BeeYellow
+                    )
                 )
-                Spacer(Modifier.width(10.dp))
-                if (state.busy) {
-                    GhostButton(text = "Stop", textColor = BeeRed) {
-                        cancelRequest()
+                ComposerIconButton(
+                    glyph = "Mic",
+                    description = "Voice input",
+                    selected = false
+                ) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        startVoice()
+                    } else {
+                        micPermissionLauncher.launch(
+                            Manifest.permission.RECORD_AUDIO
+                        )
                     }
+                }
+                Spacer(Modifier.width(4.dp))
+                if (state.busy) {
+                    ComposerIconButton(
+                        glyph = "\u25A0",
+                        description = "Stop",
+                        selected = false,
+                        filled = true,
+                        filledColor = BeeRed
+                    ) { cancelRequest() }
                 } else {
-                    BeeButton(
-                        text = "Send",
+                    ComposerIconButton(
+                        glyph = "\u2191",
+                        description = "Send",
+                        selected = false,
+                        filled = state.input.isNotBlank(),
+                        filledColor = BeeYellow,
                         enabled = state.input.isNotBlank()
                     ) { sendInput() }
                 }
             }
         }
 
-        Spacer(Modifier.width(16.dp))
+        // Landscape split: chat left, live plan / draft right.
+        // On the empty home stage the panel stays away so the
+        // greeting owns the screen.
+        if (state.messages.isNotEmpty() || state.plan != null ||
+            state.rightPanel == "draft" && state.draftBody.isNotBlank()
+        ) {
+        Spacer(Modifier.width(20.dp))
         Column(
             modifier = Modifier
                 .width(430.dp)
@@ -1163,6 +1257,96 @@ fun ChatPage(
                     onSent = { saveChat() }
                 )
             }
+        }
+        }
+    }
+}
+
+@Composable
+private fun ComposerIconButton(
+    glyph: String,
+    description: String,
+    selected: Boolean,
+    filled: Boolean = false,
+    filledColor: Color = BeeYellow,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .background(
+                when {
+                    filled -> filledColor
+                    selected -> BeePanel
+                    else -> Color.Transparent
+                },
+                CircleShape
+            )
+            .semantics { contentDescription = description }
+            .clickable(role = Role.Button, enabled = enabled) {
+                haptics.performHapticFeedback(
+                    HapticFeedbackType.TextHandleMove
+                )
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (glyph == "Mic") {
+            val micColor = if (selected) BeeYellow else BeeText
+            Canvas(modifier = Modifier.size(22.dp)) {
+                val w = size.width
+                val h = size.height
+                // Capsule body, cradle arc and stem: a plain mic.
+                drawRoundRect(
+                    color = micColor,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        w * 0.38f, h * 0.08f
+                    ),
+                    size = androidx.compose.ui.geometry.Size(
+                        w * 0.24f, h * 0.46f
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry
+                        .CornerRadius(w * 0.12f, w * 0.12f)
+                )
+                drawArc(
+                    color = micColor,
+                    startAngle = 0f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = androidx.compose.ui.geometry.Offset(
+                        w * 0.22f, h * 0.28f
+                    ),
+                    size = androidx.compose.ui.geometry.Size(
+                        w * 0.56f, h * 0.48f
+                    ),
+                    style = androidx.compose.ui.graphics.drawscope
+                        .Stroke(width = 2.2f)
+                )
+                drawLine(
+                    color = micColor,
+                    start = androidx.compose.ui.geometry.Offset(
+                        w * 0.5f, h * 0.76f
+                    ),
+                    end = androidx.compose.ui.geometry.Offset(
+                        w * 0.5f, h * 0.94f
+                    ),
+                    strokeWidth = 2.2f
+                )
+            }
+        } else {
+            Text(
+                text = glyph,
+                color = when {
+                    filled -> BeeOnYellow
+                    !enabled -> BeeMuted
+                    selected -> BeeYellow
+                    else -> BeeText
+                },
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
@@ -1210,31 +1394,49 @@ private fun HistoryPanel(
     onDelete: (SavedChat) -> Unit,
     onClose: () -> Unit
 ) {
-    Panel(
+    var query by remember { mutableStateOf("") }
+    val visible = chats.filter {
+        query.isBlank() ||
+            it.title.contains(query, ignoreCase = true) ||
+            it.summaryLine.contains(query, ignoreCase = true) ||
+            it.status.contains(query, ignoreCase = true)
+    }
+    Column(
         modifier = Modifier
-            .width(300.dp)
+            .width(320.dp)
             .fillMaxHeight()
+            .background(BeePanel, RoundedCornerShape(24.dp))
+            .padding(18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "Saved chats",
+                "Chats",
                 color = BeeText,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
             GhostButton(text = "Close", onClick = onClose)
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         if (chats.isEmpty()) {
             Text(
                 "No saved chats yet. Chats save automatically.",
                 color = BeeMuted,
                 fontSize = 14.sp
             )
+        } else if (visible.isEmpty()) {
+            Text(
+                "No chats match \"$query\".",
+                color = BeeMuted,
+                fontSize = 14.sp
+            )
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(chats) { chat ->
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            items(visible) { chat ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1242,39 +1444,39 @@ private fun HistoryPanel(
                             if (chat.id == currentId) {
                                 BeePanelAlt
                             } else {
-                                BeeBlack
+                                Color.Transparent
                             },
-                            RoundedCornerShape(8.dp)
+                            RoundedCornerShape(16.dp)
                         )
-                        .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
                         .heightIn(min = 48.dp)
                         .semantics {
                             contentDescription =
                                 "Open saved chat ${chat.title}, ${chat.status}"
                         }
                         .clickable(role = Role.Button) { onOpen(chat) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         chat.title,
                         color = BeeText,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2
                     )
-                    Spacer(Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (chat.summaryLine.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            chat.status.uppercase(Locale.US),
-                            color = when (chat.status) {
-                                "live" -> BeeGreen
-                                "failed" -> BeeRed
-                                "building" -> BeeYellow
-                                else -> BeeMuted
-                            },
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
+                            chat.summaryLine,
+                            color = BeeMuted,
+                            fontSize = 13.sp,
+                            maxLines = 2,
+                            lineHeight = 17.sp
                         )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        StatusChip(chat.status)
+                        Spacer(Modifier.weight(1f))
                         Text(
                             "Delete",
                             color = BeeRed,
@@ -1294,55 +1496,199 @@ private fun HistoryPanel(
                 }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        // Search at the bottom, thumb reach (Gemini/Claude drawer).
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search chats", color = BeeMuted) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            colors = beeTextFieldColors(),
+            shape = RoundedCornerShape(999.dp)
+        )
     }
 }
 
 @Composable
-private fun EmptyChat(onPick: (String) -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center
+fun StatusChip(status: String) {
+    val label = when (status.lowercase(Locale.US)) {
+        "live", "published", "success" -> "Published"
+        "building" -> "Building"
+        "failed" -> "Failed"
+        "unjudged" -> "Unjudged"
+        else -> "Draft"
+    }
+    val color = when (label) {
+        "Published" -> BeeGreen
+        "Building", "Unjudged" -> BeeYellow
+        "Failed" -> BeeRed
+        else -> BeeMuted
+    }
+    Box(
+        modifier = Modifier
+            .background(BeePanelAlt, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .semantics { contentDescription = "Status: $label" }
     ) {
-        HexagonLogo(modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(16.dp))
         Text(
-            text = "Plan the next build with the planning bee.",
-            color = BeeText,
-            fontSize = 22.sp,
+            text = label,
+            color = color,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Describe an idea in Hebrew or English. The bee asks " +
-                "tappable questions, the live plan fills in on the right, " +
-                "and nothing is sent to GitHub until you approve the " +
-                "draft. Builds take about 10 minutes; web or APK.",
-            color = BeeMuted,
-            fontSize = 15.sp,
-            lineHeight = 21.sp
-        )
-        Spacer(Modifier.height(20.dp))
-        val starters = listOf(
-            "A game where..." to "Plan a game where ",
-            "A tool that..." to "I want a small web tool that ",
-            "Fix or extend a project" to
-                "I want to fix or extend an existing project: ",
-            "Surprise me" to
-                "Surprise me with a small build that fits my taste. " +
-                "Offer 3 ideas as question cards."
-        )
-        for ((label, fill) in starters) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(BeePanel, RoundedCornerShape(8.dp))
-                    .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
-                    .clickable { onPick(fill) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
+    }
+}
+
+@Composable
+private fun EmptyChat(
+    onPick: (String) -> Unit,
+    recentProjects: List<ProjectItem> = emptyList(),
+    recentChats: List<SavedChat> = emptyList(),
+    onOpenChat: (SavedChat) -> Unit = {}
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(420)) +
+            slideInVertically(tween(420)) { it / 14 }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 48.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            HexagonLogo(modifier = Modifier.size(44.dp))
+            Spacer(Modifier.height(22.dp))
+            Text(
+                text = "What should we build?",
+                color = BeeText,
+                fontSize = 42.sp,
+                lineHeight = 50.sp,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.semantics {
+                    contentDescription = "What should we build?"
+                }
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "Describe an idea. The planning bee asks a few " +
+                    "tappable questions, the live plan fills in beside " +
+                    "the chat, and nothing is sent until you approve " +
+                    "the draft.",
+                color = BeeMuted,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                modifier = Modifier.widthIn(max = 640.dp)
+            )
+            Spacer(Modifier.height(30.dp))
+            // Starter cards fill the composer; they never send.
+            val starters = listOf(
+                "A game" to "Plan a game where ",
+                "A tool" to "I want a small web tool that ",
+                "Fix a project" to
+                    "I want to fix or extend an existing project: ",
+                "Surprise me" to
+                    "Surprise me with a small build that fits my " +
+                    "taste. Offer 3 ideas as question cards."
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.widthIn(max = 880.dp)
             ) {
-                Text(text = label, color = BeeText, fontSize = 16.sp)
+                for ((label, fill) in starters) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 96.dp)
+                            .background(
+                                BeePanel, RoundedCornerShape(20.dp)
+                            )
+                            .semantics {
+                                contentDescription =
+                                    "Starter: $label. Fills the composer."
+                            }
+                            .clickable(role = Role.Button) { onPick(fill) }
+                            .padding(16.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(BeeYellow, CircleShape)
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = label,
+                            color = BeeText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(8.dp))
+            if (recentProjects.isNotEmpty() || recentChats.isNotEmpty()) {
+                Spacer(Modifier.height(34.dp))
+                Column(modifier = Modifier.widthIn(max = 880.dp)) {
+                    Text(
+                        text = "Recent",
+                        color = BeeMuted,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    for (project in recentProjects.take(3)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = project.name,
+                                color = BeeText,
+                                fontSize = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusChip(
+                                if (project.unjudged) {
+                                    "unjudged"
+                                } else {
+                                    "published"
+                                }
+                            )
+                        }
+                    }
+                    for (chat in recentChats.take(3)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .semantics {
+                                    contentDescription =
+                                        "Open recent chat ${chat.title}"
+                                }
+                                .clickable(role = Role.Button) {
+                                    onOpenChat(chat)
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = chat.title,
+                                color = BeeText,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusChip(chat.status)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1350,34 +1696,41 @@ private fun EmptyChat(onPick: (String) -> Unit) {
 @Composable
 private fun MessageBubble(turn: ChatTurn) {
     val isUser = turn.role == "user"
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .background(
-                    if (isUser) BeeYellow else BeePanelAlt,
-                    RoundedCornerShape(12.dp)
-                )
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+    if (isUser) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
         ) {
-            Text(
-                text = if (isUser) "You" else "Planning bee",
-                color = if (isUser) BeeOnYellowMuted else BeeYellow,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .background(BeePanelAlt, RoundedCornerShape(24.dp))
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+            ) {
+                MarkdownText(markdown = turn.content, color = BeeText)
+            }
+        }
+    } else {
+        Column(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HexagonLogo(
+                    modifier = Modifier.size(18.dp),
+                    contentDescription = null
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Planning bee",
+                    color = BeeYellow,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
             if (!turn.reasoning.isNullOrBlank()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 ReasoningBlock(reasoning = turn.reasoning)
             }
-            Spacer(Modifier.height(4.dp))
-            MarkdownText(
-                markdown = turn.content,
-                color = if (isUser) BeeOnYellow else BeeText
-            )
+            Spacer(Modifier.height(6.dp))
+            MarkdownText(markdown = turn.content, color = BeeText)
         }
     }
 }
@@ -1398,12 +1751,19 @@ private fun StreamingBubble(
     }
     // Never show the structured fences while they stream in.
     val visible = content.substringBefore("```beehive").trim()
+    // Named states only, from real events: waiting for quota,
+    // thinking (no visible text yet), then streaming.
+    val stateLabel = when {
+        waitingText != null -> waitingText
+        visible.isBlank() ->
+            "Thinking... " + formatElapsed(nowMs - sinceMs)
+        else -> "Streaming... " + formatElapsed(nowMs - sinceMs)
+    }
     Row(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .widthIn(max = 720.dp)
-                .background(BeePanelAlt, RoundedCornerShape(12.dp))
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .widthIn(max = 760.dp)
+                .padding(horizontal = 2.dp, vertical = 6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(
@@ -1413,12 +1773,13 @@ private fun StreamingBubble(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = waitingText
-                        ?: "Planning bee is thinking... " +
-                        formatElapsed(nowMs - sinceMs),
+                    text = stateLabel,
                     color = BeeYellow,
                     fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Planning bee state: $stateLabel"
+                    }
                 )
             }
             if (reasoning.isNotBlank()) {
@@ -1440,9 +1801,8 @@ private fun ReasoningBlock(reasoning: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(BeePanel, RoundedCornerShape(8.dp))
-            .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .background(BeePanel, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
     ) {
         Text(
             text = if (expanded) "Thinking (hide)" else "Thinking (show)",
@@ -1565,13 +1925,13 @@ private fun QuestionCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .background(
-                        if (isChosen || isPick) BeePickBg else BeeBlack,
-                        RoundedCornerShape(10.dp)
+                        if (isChosen || isPick) BeePickBg else BeePanelAlt,
+                        RoundedCornerShape(18.dp)
                     )
                     .border(
-                        if (isChosen) 2.dp else 1.dp,
-                        if (isChosen || isPick) BeeYellow else BeeBorder,
-                        RoundedCornerShape(10.dp)
+                        if (isChosen) 2.dp else 0.dp,
+                        if (isChosen) BeeYellow else Color.Transparent,
+                        RoundedCornerShape(18.dp)
                     )
                     .semantics {
                         contentDescription = buildString {
@@ -1602,7 +1962,7 @@ private fun QuestionCard(
                             Box(
                                 modifier = Modifier
                                     .background(
-                                        BeeYellow, RoundedCornerShape(6.dp)
+                                        BeeYellow, RoundedCornerShape(999.dp)
                                     )
                                     .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
@@ -1643,7 +2003,8 @@ private fun QuestionCard(
                 },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
-                colors = beeTextFieldColors()
+                colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
             )
             Spacer(Modifier.width(8.dp))
             GhostButton(
@@ -1766,7 +2127,8 @@ private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
                     placeholder = { Text("my-new-app", color = BeeMuted) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = beeTextFieldColors()
+                    colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
                 )
                 Spacer(Modifier.height(12.dp))
                 PlanField("Summary", plan.summary, minLines = 2) { value ->
@@ -1848,9 +2210,8 @@ private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
 private fun PlanBadge(text: String) {
     Box(
         modifier = Modifier
-            .background(BeePanelAlt, RoundedCornerShape(6.dp))
-            .border(1.dp, BeeBorder, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .background(BeePanelAlt, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
         Text(
             text,
@@ -1885,7 +2246,8 @@ private fun PlanField(
         label = { Text(label, color = BeeMuted) },
         minLines = minLines,
         modifier = Modifier.fillMaxWidth(),
-        colors = beeTextFieldColors()
+        colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
     )
     Spacer(Modifier.height(12.dp))
 }
@@ -1919,7 +2281,8 @@ private fun PlanListField(
         label = { Text(label, color = BeeMuted) },
         minLines = 2,
         modifier = Modifier.fillMaxWidth(),
-        colors = beeTextFieldColors()
+        colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
     )
     Spacer(Modifier.height(12.dp))
 }
@@ -2055,7 +2418,8 @@ private fun FixTemplate(state: ChatUiState, onFixDraft: () -> Unit) {
             label = { Text("What happened (observed)", color = BeeMuted) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth(),
-            colors = beeTextFieldColors()
+            colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
@@ -2064,7 +2428,8 @@ private fun FixTemplate(state: ChatUiState, onFixDraft: () -> Unit) {
             label = { Text("What you expected", color = BeeMuted) },
             minLines = 2,
             modifier = Modifier.fillMaxWidth(),
-            colors = beeTextFieldColors()
+            colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
@@ -2078,7 +2443,8 @@ private fun FixTemplate(state: ChatUiState, onFixDraft: () -> Unit) {
             },
             minLines = 1,
             modifier = Modifier.fillMaxWidth(),
-            colors = beeTextFieldColors()
+            colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(12.dp))
         BeeButton(
@@ -2267,6 +2633,7 @@ private fun DraftPanel(
                                     transcript = transcript(),
                                     plan = state.plan,
                                     constitution = local.getConstitution(),
+                                    memory = state.memory.toList(),
                                     type = state.draftType,
                                     destinationKind = state.draftDestination,
                                     destinationRepo = repo,
@@ -2299,10 +2666,11 @@ private fun DraftPanel(
                                 "user",
                                 critiquePrompt(
                                     transcript(),
+                                    memory = state.memory.toList(),
                                     planContext = (state.plan?.toJson()
                                         ?.toString() ?: "") +
                                         "\n" + local.getConstitution(),
-                                    org.json.JSONObject()
+                                    draftJson = org.json.JSONObject()
                                         .put("title", spec.title)
                                         .put("summary", spec.summary)
                                         .put(
@@ -2657,7 +3025,8 @@ private fun DraftPanel(
                 placeholder = { Text("my-new-app", color = BeeMuted) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                colors = beeTextFieldColors()
+                colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
             )
             Spacer(Modifier.height(14.dp))
 
@@ -2698,8 +3067,7 @@ private fun DraftPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(BeePanelAlt, RoundedCornerShape(10.dp))
-                        .border(1.dp, BeeBorder, RoundedCornerShape(10.dp))
+                        .background(BeePanelAlt, RoundedCornerShape(18.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     CircularProgressIndicator(
@@ -2741,8 +3109,8 @@ private fun DraftPanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(BeePanelAlt, RoundedCornerShape(10.dp))
-                        .border(1.dp, BeeRed, RoundedCornerShape(10.dp))
+                        .background(BeePanelAlt, RoundedCornerShape(18.dp))
+                        .border(1.dp, BeeRed, RoundedCornerShape(18.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     ErrorText(message)
@@ -2800,7 +3168,8 @@ private fun DraftPanel(
                 placeholder = { Text("[beehive] my-new-app", color = BeeMuted) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                colors = beeTextFieldColors()
+                colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
@@ -2814,7 +3183,8 @@ private fun DraftPanel(
                 },
                 minLines = 12,
                 modifier = Modifier.fillMaxWidth(),
-                colors = beeTextFieldColors()
+                colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
             )
 
             state.sentIssue?.let { issue ->
@@ -2851,10 +3221,10 @@ private fun DraftPanel(
 @Composable
 fun beeTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = BeeYellow,
-    unfocusedBorderColor = BeeBorder,
+    unfocusedBorderColor = Color.Transparent,
     focusedTextColor = BeeText,
     unfocusedTextColor = BeeText,
     cursorColor = BeeYellow,
-    focusedContainerColor = BeePanel,
-    unfocusedContainerColor = BeePanel
+    focusedContainerColor = BeePanelAlt,
+    unfocusedContainerColor = BeePanelAlt
 )
