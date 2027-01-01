@@ -5,7 +5,7 @@ software factory. Yellow (#FFC400) on black / dark grey, English only,
 with a light theme that keeps the black rail and deepens the yellow to
 amber on warm off-white. The agents are called bees: Designer,
 Engineer, Programmer, Critic.
-Current version: **0.3.1** (versionCode 4), released as an `apk-*`
+Current version: **0.3.2** (versionCode 5), released as an `apk-*`
 asset on the [releases page](https://github.com/Ohad-apps/beehive/releases).
 
 ## Layout of this folder

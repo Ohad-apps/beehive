@@ -7,8 +7,8 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 
 English only, everywhere: app, repo and agents.
 
-**Current version: 0.3.1** —
-[download beehive.apk (apk-24)](https://github.com/Ohad-apps/beehive/releases/download/apk-24/beehive.apk)
+**Current version: 0.3.2** —
+[download beehive.apk (apk-25)](https://github.com/Ohad-apps/beehive/releases/download/apk-25/beehive.apk)
 
 ## Screenshots
 
@@ -56,8 +56,12 @@ Pages, and comments the result on the issue.
   with streaming replies. Plan in any language; the drafted issue is
   always in English. The planning bee asks Claude-style question cards
   (one at a time, tappable options, a marked bee's pick, free-text
-  Other, Skip) instead of a form, with a hard budget of 5 questions per
-  round and only about decisions that change the build.
+  Other, Skip, and Back to change an earlier answer) instead of a form,
+  with a hard budget of 5 questions per round and only about decisions
+  that change the build. Switching pages never cancels a reply. A
+  deterministic rolling memory written by the app (what was asked,
+  answered, rejected and left open) is sent every turn, so the bee
+  remembers decisions past the history cap and across chat reopens.
 - **Live plan** panel beside the chat: name, type, destination, core
   features, out-of-scope, later list, design tokens, acceptance criteria
   and assumptions fill in as you talk and stay editable. The draft is
@@ -113,8 +117,8 @@ Pages, and comments the result on the issue.
 
 ## Get the app
 
-Download **beehive.apk v0.3.1** directly:
-[apk-24/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-24/beehive.apk)
+Download **beehive.apk v0.3.2** directly:
+[apk-25/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-25/beehive.apk)
 (browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
