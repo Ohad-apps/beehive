@@ -937,3 +937,32 @@ if have_playwright:
         assert any(p.startswith("scenario[AC9]")
                    and "kind=text" in p for p in probs), probs
     print("disabled/initial-screenshot/sealed browser fixtures passed")
+
+
+# sealed-key fairness: targets must be named in the public plan
+fair = [{"id": "AC1", "criterion": "x", "steps": [
+    {"action": "click", "role": "button", "name": "15 min"},
+    {"action": "assertText", "text": "Running"}]}]
+assert gates.scenario_plan_problems(
+    fair, 'Preset button "15 min" and status text.') == []
+unfair = [{"id": "AC1", "criterion": "x", "steps": [
+    {"action": "click", "role": "button", "name": "15 min"},
+    {"action": "assertText", "text": "Running"}]}]
+probs = gates.scenario_plan_problems(
+    unfair, "Preset buttons for five, fifteen minutes.")
+assert probs and "15 min" in probs[0], probs
+# sanitized locator feedback: count/role hint, still no sealed name
+clean = gates.sanitize_scenario_problem(
+    "scenario[AC5]: FAILED kind=locator invalid locator(s): "
+    "click target button Reset resolves to 4 elements (need 1)")
+assert "matches 4 elements" in clean and "Reset" not in clean, clean
+clean = gates.sanitize_scenario_problem(
+    "scenario[AC1]: FAILED kind=locator invalid locator(s): "
+    "click target button 15 min resolves to 0 elements (need 1)")
+assert "No button" in clean and "15 min" not in clean, clean
+# defect signatures keep acceptance ids distinct
+assert gates.defect_signature(
+    "acceptance[AC1]: sealed check failed (locator): x") != \
+    gates.defect_signature(
+        "acceptance[AC5]: sealed check failed (locator): x")
+print("sealed-key fairness fixtures passed")
