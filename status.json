@@ -1,44 +1,43 @@
 {
- "issue": 2,
- "title": "[beehive] benchmark: Pomodoro Focus Timer",
- "type": "web",
- "destination": "new:beehive-benchmark-pomodoro",
+ "issue": 3,
+ "title": "[beehive] benchmark: Tap Target APK",
+ "type": "android-apk",
+ "destination": "new:beehive-benchmark-taptarget",
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 75.3,
-   "thinking": "The user wants a design spec for a Pomodoro Focus Timer utility. Let me analyze the requirements carefully.\n\n**Genre: Utility** - so I need to include the mandatory \"input -> action -> result\" section.\n\n**Viewport constraints:**\n- Phone: 390x844\n- Tablet: 1280x800\n- All controls visible without scrolling at both viewports\n- No overlapping controls or panels\n- No empty panels\n\n**Core elements:**\n1. Dominant circular timer with progress ring\n2. Phase label (Focus/Short break/Long break)\n3. Sessions completed today counter\n4. Controls: Start/Pause, Reset, Skip to next phase\n5. Mode selector: Focus 25min, Short break 5min, Long break 15min\n6. Settings: adjustable durations (1-90 min), saved in localStorage\n7. Stats strip (thin)\n8. Sound-free completion flash\n9. Document title shows remaining time\n10. Empty state: zeros with hint line before first session\n\n**Design specs:**\n- Background: #FAF7F0 (warm off-white)\n- Text: #1A1A1A (ink)\n- Accent: #B7791F (amber)\n- Serif display numerals\n- 8px radius\n- No gradients, no glow, no generic cards\n- Timer dominant, controls below, stats as thin strip\n\n**Layout hierarchy:**\n- Timer (circular, dominant)\n- Phase label\n- Mode selector (before start)\n- Controls row: Start/Pause, Reset, Skip\n- Stats strip\n- Settings inline row\n\nLet me design for both viewports.\n\n**Phone 390x844:**\n- Safe area considerations (notch, home indicator)\n- Timer circle: max diameter ~320px (with margins)\n- Controls below\n- Stats strip at bottom\n- Settings inline\n\n**Tablet 1280x800:**\n- Landscape orientation\n- Timer can be larger\n- Controls can be side-by-side or centered\n- Stats strip\n\nI need to be very specific about layout regions, exact positioning, spacing, typography, colors, interactions, states.\n\nLet me structure the output:\n1. Genre classification with mandatory sections\n2. Screen overview\n3. Layout regions (phone + tablet)\n4. Visual language\n5. Controls & interactions\n6. States (empty, loading, error)\n7. Above-fold requirements\n8. Utility mandatory: i"
+   "seconds": 29.9,
+   "thinking": "The user wants a design spec for a simple Android reaction game (benchmark APK). Let me analyze the requirements:\n\n1. **Genre**: Game (landscape Android reaction game for Tab S8+)\n2. **Core loop**: Target appears -> tap -> score+1 -> target moves -> timer ends -> game over with score and Restart\n3. **Balance numbers**: \n   - Round length: 60 seconds\n   - Target radius: 90 px\n   - Target lifetime: 1200 ms at start, shrinking 20 ms per 5 hits, minimum 500 ms\n   - Miss penalty: -1 point, floor 0\n   - Win: score 30+ shows 'You win'\n   - Lose: under 30 shows 'Try again'\n   - Restart button always visible on game-over screen\n\n4. **Design specs**:\n   - Black background #0A0A0A\n   - Yellow target #FFC400 with black ring\n   - White score/timer text top corners\n   - Large readable type\n   - Plain Activity + Canvas, single MainActivity.kt, no Compose\n\n5. **Screen sizes**: Phone 390x844 (portrait) and Tablet 1280x800 (landscape) - but the game is landscape for Tab S8+, so I need to handle both orientations\n\n6. **Acceptance criteria** as specified\n\nSince this is a game genre, I must include mandatory sections: \"Core loop:\", \"Balance numbers:\", \"Difficulty curve:\", \"Win/lose:\"\n\nLet me create a comprehensive design spec."
   },
   "engineer": {
    "state": "done",
-   "seconds": 40.6,
-   "thinking": "The user wants a build plan for a Pomodoro Focus Timer web app. This is a utility genre app with specific requirements. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. The files must be exactly index.html, style.css, app.js for web apps.\n\nLet me analyze the design spec thoroughly and create a comprehensive build plan.\n\nKey requirements from the spec:\n- Single page Pomodoro timer with circular progress ring\n- Modes: Focus (25min), Short break (5min), Long break (15min)\n- Controls: Start/Pause, Reset, Skip\n- Settings: adjustable durations (1-90 min) saved to localStorage\n- Stats strip: sessions today counter with hint\n- Completion flash (amber background for 300ms)\n- Document title updates with remaining time\n- Responsive at 390x844 (phone) and 1280x800 (tablet)\n- All controls visible without scrolling\n- No overlapping, no empty panels\n- Primary control above fold\n- Canvas/scene drawn immediately on load\n\nGenre: Utility - Input \u2192 Action \u2192 Result checklist must be included.\n\nAcceptance checks must include genre checklist and layout checks at both viewports.\n\nLet me structure the build plan."
+   "seconds": 26.2,
+   "thinking": "The user wants a build plan for an Android APK benchmark game called \"Tap Target\". The spec is very detailed. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. Since it's an android-apk, the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\n\nI must include the genre checklist (game: core loop, balance numbers with units, difficulty curve, reachable win/lose, restart) and layout checks at 390x844 and 1280x800: no overlapping controls/panels, no empty panels, primary control above the fold, canvas/scene drawn immediately on load.\n\nNo code, only the plan.\n\nLet me structure the response accordingly."
   },
   "programmer": {
-   "state": "done",
-   "seconds": 202.7,
-   "thinking": "reasoning chars: 0, steps: 16"
+   "state": "failed",
+   "seconds": 0,
+   "thinking": ""
   },
   "critic": {
-   "state": "done",
-   "seconds": 202.7,
+   "state": "failed",
+   "seconds": 0,
    "thinking": ""
   }
  },
- "result": "published (unjudged)",
- "judge": "unjudged: visual judge unavailable (HTTP 503): {\"error\":{\"message\":\"content safety screening is temporarily unavailable\"}}",
+ "result": "failed: opencode silent 600s (watchdog), steps=0",
+ "judge": "",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
- "genre": "utility",
+ "genre": "game",
  "apk_visual_qa": "",
  "fallbacks": [],
  "warnings": [],
- "started": 1798801451,
+ "started": 1798802428,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 21,
-  "peak_per_minute": 10,
+  "requests_total": 2,
+  "peak_per_minute": 2,
   "queued_wait_s": 0.0,
-  "in_window_now": 8
- },
- "site": "https://ohad-apps.github.io/beehive-benchmark-pomodoro/"
+  "in_window_now": 0
+ }
 }
