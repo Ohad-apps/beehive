@@ -409,9 +409,181 @@ def _layout_problems(layout, vw, vh, label, genre):
          "drawing_canvas": drawing}, label)
     return problems
 
-def browser_gates(files, shot_path, genre="utility"):
+# ------------------------------------------------------------ click gate
+# A click timeout alone tells the programmer nothing (benchmark run
+# 53126589572: 12 repair rounds against a truncated, unnamed defect).
+# Every click defect therefore names the button (id + visible text),
+# carries an in-page diagnosis (disabled? rect? what elementFromPoint
+# hits at the center? computed animation/transition?), the concrete
+# fix move for that cause, and the full Playwright call-log tail.
+CLICK_DIAG_JS = """(e) => {
+  const nameOf = el => {
+    if (!el) return '';
+    if (el.id) return '#' + el.id;
+    const cls = (el.className && el.className.baseVal !== undefined)
+      ? el.className.baseVal : (el.className || '');
+    const first = String(cls).trim().split(/\\s+/)[0];
+    const txt = (el.innerText || el.value || '').trim().slice(0, 24);
+    return el.tagName.toLowerCase() + (first ? '.' + first : '') +
+           (txt ? ' "' + txt + '"' : '');
+  };
+  const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+  const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+  const centerIn = cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight;
+  const hit = centerIn ? document.elementFromPoint(cx, cy) : null;
+  return {id: e.id || '', text: (e.innerText || e.value || '').trim().slice(0, 60),
+          tag: e.tagName.toLowerCase(), disabled: !!e.disabled,
+          aria_disabled: e.getAttribute('aria-disabled') || '',
+          x: r.x, y: r.y, w: r.width, h: r.height,
+          viewport_w: innerWidth, viewport_h: innerHeight,
+          center_in_viewport: centerIn,
+          hit_name: nameOf(hit),
+          hit_is_self: !!hit && (hit === e || e.contains(hit)),
+          animation_name: s.animationName,
+          animation_duration: s.animationDuration,
+          animation_iteration_count: s.animationIterationCount,
+          transition: s.transitionProperty + ' ' + s.transitionDuration,
+          pointer_events: s.pointerEvents, visibility: s.visibility,
+          display: s.display, opacity: s.opacity};
+}"""
+
+def button_label(diag):
+    """'#startBtn "Start"' -- id plus visible text, never anonymous."""
+    diag = diag or {}
+    label = f"#{diag['id']}" if diag.get("id") else (diag.get("tag") or "button")
+    text = (diag.get("text") or "").strip()
+    return f"{label} \"{text}\"" if text else label
+
+def _animation(diag):
+    names = [n.strip() for n in (diag.get("animation_name") or "").split(",")
+             if n.strip() and n.strip() != "none"]
+    return names
+
+def _continuously_animated(diag):
+    return bool(_animation(diag)) and \
+        "infinite" in (diag.get("animation_iteration_count") or "")
+
+def force_clickable(diag):
+    """True only for the Playwright 'stable' false positive: a
+    continuously-animated button that is enabled, visible, in the
+    viewport and unobstructed at its center -- a real user can click
+    it, so a force click (plus a warning) is the right verdict."""
+    diag = diag or {}
+    return (_continuously_animated(diag)
+            and not diag.get("disabled")
+            and diag.get("aria_disabled") != "true"
+            and diag.get("w", 0) > 0 and diag.get("h", 0) > 0
+            and diag.get("center_in_viewport")
+            and diag.get("hit_is_self")
+            and diag.get("pointer_events") != "none"
+            and diag.get("visibility") != "hidden"
+            and diag.get("display") != "none")
+
+def _click_cause(diag):
+    """(cause, concrete fix move) from the in-page diagnosis."""
+    label = button_label(diag)
+    if diag.get("disabled") or diag.get("aria_disabled") == "true":
+        return (f"{label} is disabled",
+                "enable the button: remove the disabled attribute / "
+                "aria-disabled=\"true\" (or the JS that sets it on load) "
+                "so it is clickable in its initial state; gate the "
+                "action inside the click handler instead.")
+    if diag.get("display") == "none" or diag.get("visibility") == "hidden" \
+            or diag.get("w", 0) <= 0 or diag.get("h", 0) <= 0:
+        return (f"{label} is not rendered visibly "
+                f"(display={diag.get('display')}, "
+                f"visibility={diag.get('visibility')}, "
+                f"size={diag.get('w', 0):.0f}x{diag.get('h', 0):.0f}px)",
+                "render the button visibly on load with a real size; "
+                "do not hide the primary control behind display:none/"
+                "visibility:hidden or a zero-size container.")
+    if diag.get("pointer_events") == "none":
+        return (f"{label} has pointer-events:none",
+                "remove pointer-events:none from the button (and any "
+                "parent that sets it) so taps reach it.")
+    if not diag.get("center_in_viewport"):
+        return (f"{label} center is outside the "
+                f"{diag.get('viewport_w')}x{diag.get('viewport_h')} viewport",
+                "move the button into the viewport (stack/shrink the "
+                "panels above it) so its center is tappable without "
+                "scrolling.")
+    if not diag.get("hit_is_self"):
+        hit = diag.get("hit_name") or "nothing"
+        return (f"{label} is intercepted by {hit} at its center",
+                f"remove the intercepting element {hit}, move it so it "
+                f"does not cover {label}, or give it "
+                f"pointer-events:none if it is purely decorative; "
+                f"raising the button's z-index alone is not enough if "
+                f"the overlay still covers its center.")
+    if _continuously_animated(diag):
+        return (f"{label} never becomes stable: infinite animation "
+                f"'{', '.join(_animation(diag))}' "
+                f"({diag.get('animation_duration')}) keeps it moving",
+                "stop the infinite animation on the control itself "
+                "(animate a wrapper/decoration instead, or run the "
+                "pulse a finite number of times) so the button can "
+                "settle and be clicked.")
+    return (f"{label} did not become clickable",
+            "inspect the diagnosis and call log below: make the "
+            "button enabled, visible, inside the viewport and "
+            "unobstructed at its center, with no infinite animation "
+            "on the control.")
+
+def call_log_tail(err, limit=1600):
+    """Playwright call-log tail, cut at a line boundary so it never
+    ends (or starts) mid-word like the old 160-char truncation."""
+    text = str(err).strip()
+    if len(text) <= limit:
+        return text
+    tail = text[-limit:]
+    nl = tail.find("\n")
+    if nl >= 0:
+        tail = tail[nl + 1:]
+    return "...\n" + tail
+
+def click_defect(diag, err, viewport_label, force_err=None):
+    diag = diag or {}
+    cause, fix = _click_cause(diag)
+    anim = (f"{', '.join(_animation(diag))} "
+            f"{diag.get('animation_duration', '')} "
+            f"x{diag.get('animation_iteration_count', '')}"
+            if _animation(diag) else "none")
+    defect = (
+        f"click[{viewport_label}]: button {button_label(diag)} not "
+        f"clickable: {cause}. Diagnosis: disabled="
+        f"{bool(diag.get('disabled'))}"
+        f"{' aria-disabled=true' if diag.get('aria_disabled') == 'true' else ''}; "
+        f"rect x={diag.get('x', 0):.0f} y={diag.get('y', 0):.0f} "
+        f"{diag.get('w', 0):.0f}x{diag.get('h', 0):.0f}px in "
+        f"{diag.get('viewport_w')}x{diag.get('viewport_h')} viewport; "
+        f"center hit-test: {diag.get('hit_name') or 'nothing'} "
+        f"({'the button itself' if diag.get('hit_is_self') else 'NOT the button'}); "
+        f"animation: {anim}; transition: {diag.get('transition', 'none')}; "
+        f"pointer-events: {diag.get('pointer_events', 'auto')}; "
+        f"visibility: {diag.get('visibility', 'visible')}. "
+        f"Fix: {fix} Playwright call log (tail): {call_log_tail(err)}")
+    if force_err is not None:
+        defect += ("\nForce click (force=True) was also tried because "
+                   "the button looked animated-but-clickable, and it "
+                   "failed too. Force-click call log (tail): "
+                   + call_log_tail(force_err))
+    return defect
+
+def defect_signature(problem):
+    """Stable identity of a defect across repair rounds: the named
+    element + cause, with rects/numbers/call logs stripped, so the
+    factory can detect the same defect repeating round after round."""
+    text = str(problem)
+    for marker in (" Diagnosis:", " Playwright call log", "\nForce click"):
+        text = text.split(marker)[0]
+    text = re.sub(r"\d+(?:\.\d+)?", "#", text.lower())
+    return re.sub(r"\s+", " ", text).strip()[:200]
+
+def browser_gates(files, shot_path, genre="utility", warnings=None):
     """Playwright: load at phone + tablet viewports, layout gates at
-    both, click controls and screenshot at tablet size for the judge."""
+    both, click controls and screenshot at tablet size for the judge.
+    Non-defect click warnings (animated-but-clickable buttons) are
+    appended to `warnings` when a list is passed."""
     problems, errors = [], []
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
@@ -440,12 +612,51 @@ def browser_gates(files, shot_path, genre="utility"):
                             f"rendering it.")
                     if vname == "tablet":
                         for b in page.query_selector_all("button")[:12]:
+                            diag = None
                             try:
-                                if b.is_visible():
-                                    b.click(timeout=1500)
-                                    page.wait_for_timeout(250)
+                                if not b.is_visible():
+                                    continue
+                                diag = b.evaluate(CLICK_DIAG_JS)
+                                b.click(timeout=1500)
+                                page.wait_for_timeout(250)
                             except Exception as e:
-                                problems.append(f"button not clickable: {str(e)[:160]}")
+                                # Re-diagnose in-page: what actually
+                                # blocks this named button right now?
+                                try:
+                                    diag = b.evaluate(CLICK_DIAG_JS)
+                                except Exception:
+                                    pass  # keep the pre-click diagnosis
+                                if force_clickable(diag):
+                                    # Infinite pulse animation defeats
+                                    # Playwright's "stable" check, but
+                                    # the button is enabled, in view
+                                    # and unobstructed: real users can
+                                    # click it. Force-click; warn only.
+                                    try:
+                                        b.click(timeout=1500, force=True)
+                                        page.wait_for_timeout(250)
+                                        note = (
+                                            f"click[{label}]: warning: "
+                                            f"button {button_label(diag)} "
+                                            f"is continuously animated "
+                                            f"('{', '.join(_animation(diag))}' "
+                                            f"{diag.get('animation_duration')} "
+                                            f"infinite) so it never "
+                                            f"settles; it is enabled, in "
+                                            f"the viewport and unobstructed "
+                                            f"at its center, and a force "
+                                            f"click succeeded, so this is "
+                                            f"not a defect. Prefer "
+                                            f"animating a wrapper instead "
+                                            f"of the control itself.")
+                                        if warnings is not None:
+                                            warnings.append(note)
+                                        continue
+                                    except Exception as fe:
+                                        problems.append(click_defect(
+                                            diag, e, label, force_err=fe))
+                                        continue
+                                problems.append(click_defect(diag, e, label))
                         page.screenshot(path=str(shot_path), type="jpeg", quality=70)
                     else:
                         phone_shot = str(shot_path).rsplit(".", 1)[0] + "-phone.jpg"

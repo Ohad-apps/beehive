@@ -28,7 +28,8 @@ status = {"issue": None, "title": "", "type": "web", "destination": "",
           "bees": {b: {"state": "waiting", "seconds": 0, "thinking": ""}
                    for b in ("designer", "engineer", "programmer", "critic")},
           "result": "", "judge": "", "judge_model": SUPER, "genre": "",
-          "apk_visual_qa": "", "fallbacks": [], "started": int(time.time()),
+          "apk_visual_qa": "", "fallbacks": [], "warnings": [],
+          "started": int(time.time()),
           "rate": {"limit_per_minute": ratelimit.MAX_PER_MINUTE,
                    "requests_total": 0, "peak_per_minute": 0,
                    "queued_wait_s": 0.0}}
@@ -183,6 +184,41 @@ Android: write only MainActivity.kt in the workspace root (no app/ folder, no gr
 Run node --check app.js before finishing (web). Do not stop until the
 acceptance checks in the plan pass."""
 
+def escalation_feedback(problems, seen):
+    """Anti-loop: track defect signatures across repair rounds in
+    `seen` (signature -> rounds presented). A defect presented for
+    the 3rd round or later means the previous fixes did not change
+    behavior, so the repair prompt escalates explicitly and demands
+    a fresh rewrite of the implicated section instead of another
+    tweak. Returns "" when nothing has repeated 3 rounds."""
+    repeated = []
+    for p in problems:
+        sig = gates.defect_signature(p)
+        seen[sig] = seen.get(sig, 0) + 1
+        if seen[sig] >= 3:
+            repeated.append((seen[sig], p))
+    if not repeated:
+        return ""
+    lines = ["", "ESCALATION - SAME DEFECT REPEATED, CHANGE APPROACH:"]
+    for rounds, p in repeated:
+        lines.append(
+            f"- Same defect {rounds} rounds; your previous fix did "
+            f"not change behavior: {p.splitlines()[0][:300]}")
+    lines.append(
+        "Do NOT tweak the same CSS/JS again. Delete and rewrite from "
+        "scratch the implicated section: the named control and "
+        "everything that covers, disables, hides or animates it, "
+        "across index.html, style.css and app.js, then re-check it "
+        "against the diagnosis above. Concretely: if an overlay "
+        "intercepts the center, remove that overlay or give it "
+        "pointer-events:none; if the button is disabled, remove the "
+        "code that disables it; if it sits outside the viewport, "
+        "restructure the layout so it fits; if an infinite animation "
+        "runs on the control, remove that animation from the control. "
+        "A small edit that leaves the same element covering/"
+        "disabling/animating the button will fail this gate again.")
+    return "\n".join(lines)
+
 def visual_judge(shot, design, genre="utility", issue=""):
     """Returns (verdict_text, judged_bool). Judge model is SUPER (vision);
     a 503 is retried once after a short wait, then the build publishes
@@ -291,8 +327,16 @@ def main():
             static_problems = gates.static_gates(files)
             problems += static_problems
             if not static_problems:
+                warnings = []
                 problems += gates.browser_gates(
-                    files, OUT / "screenshot.jpg", genre=genre)
+                    files, OUT / "screenshot.jpg", genre=genre,
+                    warnings=warnings)
+                for w in warnings:
+                    log("critic bee: warning (not a defect):", w)
+                if warnings:
+                    status["warnings"] = list(dict.fromkeys(
+                        status.get("warnings", []) + warnings))
+                    save_status()
         return list(dict.fromkeys(problems)), files
 
     def maybe_judge(files):
@@ -349,14 +393,19 @@ def main():
             problems = maybe_judge(files)
             last_judge_problems = problems
             judge_fails += bool(problems)
+        seen_defects = {}  # signature -> rounds presented (anti-loop)
         for repair_round in range(12):
             if not problems:
                 break
             log(f"critic bee: defects found, focused repair round {repair_round + 1}/12:")
             for p in problems: log("  -", p)
+            escalation = escalation_feedback(problems, seen_defects)
+            if escalation:
+                log("critic bee: anti-loop escalation (same defect "
+                    "3+ rounds, demanding a fresh rewrite):" + escalation)
             repair = (PROGRAMMER_PROMPT + "\n\nThe critic bee found these "
                       "defects. Fix exactly these, keep everything else:\n- "
-                      + "\n- ".join(problems))
+                      + "\n- ".join(problems) + escalation)
             # Resume the same OpenCode session when possible: continue,
             # do not restart from scratch.
             try:

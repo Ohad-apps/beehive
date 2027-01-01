@@ -200,6 +200,80 @@ qa_status, detail = gates.apk_screenshot("/nonexistent/app.apk",
                                          log=lambda *a: None)
 assert qa_status == "skip" and detail, (qa_status, detail)
 
+# --- click gate diagnostics: named button, cause, fix, full log tail ---
+def diag(**kw):
+    base = {"id": "startBtn", "text": "Start", "tag": "button",
+            "disabled": False, "aria_disabled": "", "x": 20, "y": 20,
+            "w": 160, "h": 48, "viewport_w": 1280, "viewport_h": 800,
+            "center_in_viewport": True, "hit_name": "#startBtn",
+            "hit_is_self": True, "animation_name": "none",
+            "animation_duration": "0s",
+            "animation_iteration_count": "1",
+            "transition": "all 0s", "pointer_events": "auto",
+            "visibility": "visible", "display": "inline-block",
+            "opacity": "1"}
+    base.update(kw)
+    return base
+
+pw_err = ("ElementHandle.click: Timeout 1500ms exceeded.\nCall log:\n"
+          + "\n".join(f"  - waiting for element to be visible, enabled "
+                      f"and stable, attempt {i}" for i in range(80))
+          + "\n  - element is not stable")
+# overlay-intercepted: named button + interceptor + concrete fix
+d = gates.click_defect(diag(hit_name="#overlay", hit_is_self=False),
+                       pw_err, "tablet 1280x800")
+assert '#startBtn "Start"' in d and "intercepted by #overlay" in d, d
+assert "pointer-events:none" in d and "center hit-test: #overlay" in d, d
+assert d.endswith("element is not stable"), d[-200:]  # tail not cut mid-word
+assert "attempt 0" not in d  # tail, not the whole log
+# disabled / off-viewport / pointer-events causes each get their fix move
+d = gates.click_defect(diag(id="saveBtn", text="Save", disabled=True),
+                       pw_err, "tablet 1280x800")
+assert '#saveBtn "Save"' in d and "is disabled" in d \
+    and "enable the button" in d, d
+d = gates.click_defect(diag(center_in_viewport=False, y=900,
+                            hit_name="", hit_is_self=False),
+                       pw_err, "tablet 1280x800")
+assert "outside the 1280x800 viewport" in d \
+    and "move the button into the viewport" in d, d
+d = gates.click_defect(diag(pointer_events="none"), pw_err, "tablet")
+assert "pointer-events:none" in d, d
+# animated-but-clickable is force-clickable; obstructed/disabled is not
+pulse = diag(animation_name="pulse", animation_duration="0.6s",
+             animation_iteration_count="infinite")
+assert gates.force_clickable(pulse)
+assert not gates.force_clickable({**pulse, "hit_is_self": False,
+                                  "hit_name": "#overlay"})
+assert not gates.force_clickable({**pulse, "disabled": True})
+assert not gates.force_clickable(diag())  # no animation: no force retry
+d = gates.click_defect(pulse, pw_err, "tablet 1280x800",
+                       force_err="force click also timed out")
+assert "infinite animation 'pulse'" in d \
+    and "stop the infinite animation" in d \
+    and "force=True" in d, d
+# defect signature is stable across rect/log changes (anti-loop key)
+s1 = gates.defect_signature(gates.click_defect(
+    diag(hit_name="#overlay", hit_is_self=False, x=20), pw_err, "tablet"))
+s2 = gates.defect_signature(gates.click_defect(
+    diag(hit_name="#overlay", hit_is_self=False, x=99, y=55),
+    "totally different call log", "tablet"))
+assert s1 == s2 and "#startbtn" in s1, (s1, s2)
+
+# anti-loop escalation: silent rounds 1-2, explicit from round 3
+seen = {}
+defect = gates.click_defect(diag(hit_name="#overlay", hit_is_self=False),
+                            pw_err, "tablet 1280x800")
+assert factory.escalation_feedback([defect], seen) == ""
+assert factory.escalation_feedback([defect], seen) == ""
+esc = factory.escalation_feedback([defect], seen)
+assert "same defect 3 rounds" in esc.lower(), esc
+assert "previous fix did not change behavior" in esc, esc
+assert "rewrite from scratch" in esc and "#startBtn" in esc, esc
+# a different defect does not inherit the count
+other = gates.click_defect(diag(id="saveBtn", text="Save", disabled=True),
+                           pw_err, "tablet 1280x800")
+assert factory.escalation_feedback([other], seen) == ""
+
 # browser fixture (runs where Playwright is installed, e.g. scripts-ci;
 # skipped visibly in the factory dry-test step before deps install)
 try:
@@ -242,7 +316,72 @@ if have_playwright:
         assert "overlaps" in joined, probs
         assert "empty" in joined, probs
         assert "blank" in joined, probs
-    print("browser layout fixtures passed")
+
+        # click gate: overlay-intercepted button caught BY NAME with
+        # the interceptor and the fix move (run 53126589572 regression)
+        overlay_app = {
+            "index.html": ("<main><h1>Game</h1>"
+                           "<button id='startBtn' style='width:160px;"
+                           "height:48px'>Start</button>"
+                           "<div id='overlay' style='position:absolute;"
+                           "left:0;top:0;width:400px;height:300px;"
+                           "background:rgba(0,0,0,0.4);z-index:10'></div>"
+                           "<div id='result'>Result: ready</div></main>"
+                           "<script src='app.js'></script>"),
+            "style.css": "body{margin:0;font-family:sans-serif}",
+            "app.js": "document.getElementById('startBtn').onclick="
+                      "function(){};"}
+        probs = gates.browser_gates(overlay_app, td + "/shot3.jpg",
+                                    genre="utility")
+        click_probs = [p for p in probs if p.startswith("click[")]
+        assert click_probs, probs
+        assert '#startBtn "Start"' in click_probs[0], click_probs
+        assert "intercepted by #overlay" in click_probs[0], click_probs
+        assert "pointer-events:none" in click_probs[0], click_probs
+        assert "Call log" in click_probs[0], click_probs
+
+        # click gate: continuously-animated but enabled/unobstructed
+        # button passes via force click, warning recorded, no defect
+        animated_app = {
+            "index.html": ("<main><h1>Game</h1>"
+                           "<button id='pulseBtn' style='width:160px;"
+                           "height:48px;animation:pulse 0.5s ease-in-out "
+                           "infinite alternate'>Play</button>"
+                           "<div id='result'>Result: ready</div></main>"
+                           "<script src='app.js'></script>"),
+            "style.css": ("body{margin:0;font-family:sans-serif} "
+                          "@keyframes pulse{from{transform:"
+                          "translateX(-6px) scale(1)}to{transform:"
+                          "translateX(6px) scale(1.08)}}"),
+            "app.js": "document.getElementById('pulseBtn').onclick="
+                      "function(){document.getElementById('result')"
+                      ".textContent='Result: playing';};"}
+        warnings = []
+        probs = gates.browser_gates(animated_app, td + "/shot4.jpg",
+                                    genre="utility", warnings=warnings)
+        assert not [p for p in probs if p.startswith("click[")], probs
+        assert warnings and '#pulseBtn "Play"' in warnings[0] \
+            and "pulse" in warnings[0] \
+            and "not a defect" in warnings[0], warnings
+
+        # click gate: disabled button caught by name with enable fix
+        disabled_app = {
+            "index.html": ("<main><h1>Form</h1>"
+                           "<button id='saveBtn' disabled style='width:"
+                           "160px;height:48px'>Save</button>"
+                           "<div id='result'>Result: ready</div></main>"
+                           "<script src='app.js'></script>"),
+            "style.css": "body{margin:0;font-family:sans-serif}",
+            "app.js": "document.getElementById('saveBtn').onclick="
+                      "function(){};"}
+        probs = gates.browser_gates(disabled_app, td + "/shot5.jpg",
+                                    genre="utility")
+        click_probs = [p for p in probs if p.startswith("click[")]
+        assert click_probs, probs
+        assert '#saveBtn "Save"' in click_probs[0], click_probs
+        assert "is disabled" in click_probs[0] \
+            and "enable the button" in click_probs[0], click_probs
+    print("browser layout + click-gate fixtures passed")
 else:
     print("playwright not installed: browser layout fixtures skipped "
           "(scripts-ci installs it)")
