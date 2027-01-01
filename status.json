@@ -6,29 +6,29 @@
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 72.8,
-   "thinking": "The user wants a unit converter web app design spec. Let me analyze the requirements:\n\n1. Type: web, Destination: new:bee-unit-converter\n2. Genre: utility (so I need input -> action -> result mandatory section)\n3. Categories: length, weight, temperature\n4. Units:\n   - Length: meters, kilometers, miles, feet\n   - Weight: kilograms, grams, pounds\n   - Temperature: Celsius, Fahrenheit\n5. UI elements:\n   - Category selector/tabs\n   - Numeric input\n   - From unit selector\n   - To unit selector\n   - Convert button (visible and enabled on load)\n   - Swap button (exchanges From and To)\n   - Large result area with converted value + unit\n   - Helpful ready message before first conversion\n   - Error message for invalid/empty input\n6. Technical:\n   - window.__appState updated on every change: screen, result (numeric or 0), alive\n   - Fits phone 390x844 and tablet 1280x800\n   - No horizontal scrolling, no overlap, no empty panels\n   - English only\n   - No external APIs/libraries - compute locally\n   - No code in output, just design spec\n\nSince it's a utility genre, I need to include: \"Input -> Action -> Result:\" as mandatory section.\n\nLet me design this carefully with exact layouts, colors, typography, spacing, all controls, interactions, states.\n\nI'll use a clean, modern design with:\n- Primary color: #2563EB (blue-600)\n- Background: #F8FAFC (slate-50)\n- Surface: #FFFFFF\n- Text primary: #0F172A (slate-900)\n- Text secondary: #475569 (slate-600)\n- Error: #DC2626 (red-600)\n- Success: #16A34A (green-600)\n- Border: #E2E8F0 (slate-200)\n- Focus ring: #2563EB\n\nTypography:\n- Font family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif\n- Heading: 28px/36px, weight 700\n- Body: 16px/24px, weight 400\n- Result: 36px/44px, weight 600\n- Button: 16px/24px, weight 600\n- Label: 14px/20px, weight 500\n\nSpacing: 8px base unit\n\nLayout for phone (390x844):\n- Safe area top: 44px (iOS) / 24px (Android) - design for 44px\n- Safe area bottom: 34px (iOS) / 0px (Android) - design ",
+   "seconds": 46.5,
+   "thinking": "The user wants a design spec for a unit converter web app. Let me analyze the requirements carefully:\n\n1. **Type**: web app\n2. **Destination**: new:bee-unit-converter\n3. **Genre**: utility (so I need to include \"input -> action -> result\" section)\n4. **Categories**: Length, Weight, Temperature\n5. **Units**:\n   - Length: meters, kilometers, miles, feet\n   - Weight: kilograms, grams, pounds\n   - Temperature: Celsius, Fahrenheit\n6. **UI Elements**:\n   - Category selector/tabs\n   - Numeric input\n   - From unit selector\n   - To unit selector\n   - Convert button (visible and enabled on load)\n   - Swap button (exchanges From and To)\n   - Large result area with converted value + unit\n   - Helpful ready message before first conversion\n   - Error message for invalid/empty input\n7. **State**: window.__appState updated on every change with screen, result (numeric or 0), alive\n8. **Responsive**: Phone 390x844 and tablet 1280x800, no overlap, no horizontal scrolling, no empty panels\n9. **English only**\n10. **No external APIs or libraries** - compute locally\n11. **No code** - just design spec\n\nSince this is a utility genre, I need to include the mandatory \"input -> action -> result\" section.\n\nLet me design this comprehensively with exact specifications.",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "engineer": {
    "state": "done",
-   "seconds": 37.3,
-   "thinking": "The user wants me to create a build plan for a unit converter web app based on the detailed design spec provided. I need to output a practical build plan in English covering:\n\n1. File structure\n2. Element IDs\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist, layout checks at 390x844 and 1280x800)\n8. QA contract with window.__appState\n9. Sealed acceptance block with scenarios\n\nThe plan must be in English, no code, only the plan. The sealed acceptance block must be at the end in a fenced block labeled `beehive-scenarios`.\n\nLet me analyze the design spec carefully and create a comprehensive build plan.\n\nKey elements from the spec:\n- Three categories: Length, Weight, Temperature\n- Numeric input, From/To selects, Convert button, Swap button\n- Result area with ready message, success state, error state\n- window.__appState updated on every change\n- Responsive: phone 390x844, tablet 1280x800\n- Accessibility roles: tablist/tab/tabpanel, form, status/aria-live, alert\n- Conversion formulas provided\n- Validation rules and exact error messages\n- Color palette, typography, spacing, shadows defined\n\nI need to create:\n- File structure: index.html, style.css, app.js\n- Element IDs for all interactive elements\n- Functions with contracts\n- Data model for units and conversions\n- Implementation order\n- Edge cases\n- Acceptance checks with genre checklist (utility: input, action, result)\n- Layout checks for both viewports\n- Sealed acceptance scenarios (3-8 scenarios)\n\nLet me write the plan now.",
+   "seconds": 48.6,
+   "thinking": "The user is pointing out that in the previous plan's sealed acceptance scenarios, there were targets like '100' and '89.6' that were not specified verbatim in the plan prose. The critic requires that every role+name or text target in the scenarios must be a label, heading, or status text specified verbatim in the plan prose as required exact text.\n\nI need to revise the build plan and ensure that all scenario targets (button names, headings, status texts, etc.) appear verbatim in the plan prose. Then provide a new sealed acceptance block with scenarios that only use labels/headings/status texts that are explicitly named in the plan.\n\nLet me review the plan prose for all explicit text labels:\n- App title: \"Unit Converter\" (heading)\n- Category tabs: \"Length\", \"Weight\", \"Temperature\" (tab buttons)\n- Value input label: \"Value to convert\" (accessible name for spinbutton)\n- From select label: \"From unit\" (combobox)\n- To select label: \"To unit\" (combobox)\n- Convert button: \"Convert\" (button)\n- Swap button: \"Swap from and to units\" (button, aria-label)\n- Result message ready: \"Enter a value and tap Convert\" (status)\n- Error messages: \"Enter a number\", \"Enter a valid number\" (status)\n- Footer version: \"v1.0.0\"\n- Footer hint: \"Tab to navigate, Enter to convert\"\n- Result value displays numeric with unit symbol (e.g., \"m\", \"km\", \"mi\", \"ft\", \"kg\", \"g\", \"lb\", \"\u00b0C\", \"\u00b0F\")\n- Result unit is separate but shown together\n\nThe previous scenarios used targets like '100' and '89.6' which are numeric values, not labels. Those need to be changed to use the actual accessible names or status texts that are explicitly in the plan.\n\nI need to write 3-8 scenarios that test the primary flow, using only labels/headings/status texts that appear verbatim in the plan prose.\n\nLet me craft scenarios:\n\n1. Initial load: verify ready message \"Enter a value and tap Convert\" is visible, Convert button enabled, __appState initialized.\n2. Valid conversion: enter value, select units, click Convert, verify resul",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "programmer": {
    "state": "done",
-   "seconds": 1194.8,
+   "seconds": 650.9,
    "thinking": "reasoning chars: 0, steps: 5",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "critic": {
    "state": "failed",
-   "seconds": 1194.8,
+   "seconds": 650.9,
    "thinking": ""
   }
  },
- "result": "critic failed: acceptance[AC1]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC2]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change The checked field is __appState.result and it needed to move higher; check that the interaction actually changes that field.. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC3]: sealed acceptance check fail",
+ "result": "critic failed: acceptance[AC2]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label The planned element name matches 2 elements; make that accessible name unique (rename the other controls so no label contains it).. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC4]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label The planned element name matches 2 elements; make that accessible name unique (rename the other controls",
  "judge": "",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
  "genre": "utility",
@@ -38,266 +38,202 @@
  "failure": {
   "category": "model-fixable",
   "stage": "critic bee",
-  "detail": "acceptance[AC1]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC2]: sealed acceptance check failed (state): window.__appState did not reach the expected state; keep __appState accurate and updated on every state change The checked field is __appState.result and it needed to move higher; check that the interaction actually changes that",
+  "detail": "acceptance[AC2]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label The planned element name matches 2 elements; make that accessible name unique (rename the other controls so no label contains it).. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC4]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exis",
   "retryable": false
  },
  "ledger": [
   {
    "event": "checkpoint",
-   "at": 1798840012,
+   "at": 1798841898,
    "name": "meta.json",
-   "sha": "bbee9a64b0de"
+   "sha": "1af8cdf97f3c"
   },
   {
    "event": "bee-call",
-   "at": 1798840085,
+   "at": 1798841944,
    "bee": "designer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 19379
+   "chars": 9887
   },
   {
    "event": "bee-done",
-   "at": 1798840085,
+   "at": 1798841944,
    "bee": "designer"
   },
   {
    "event": "checkpoint",
-   "at": 1798840085,
+   "at": 1798841944,
    "name": "design.md",
-   "sha": "9904ae217650"
+   "sha": "ad6273bcdc45"
   },
   {
    "event": "bee-call",
-   "at": 1798840122,
+   "at": 1798841968,
    "bee": "engineer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 14702
+   "chars": 8784
   },
   {
    "event": "bee-done",
-   "at": 1798840122,
+   "at": 1798841968,
+   "bee": "engineer"
+  },
+  {
+   "event": "bee-call",
+   "at": 1798842017,
+   "bee": "engineer",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "chars": 9397
+  },
+  {
+   "event": "bee-done",
+   "at": 1798842017,
    "bee": "engineer"
   },
   {
    "event": "checkpoint",
-   "at": 1798840122,
+   "at": 1798842017,
    "name": "plan.md",
-   "sha": "e37eb9b6f813"
+   "sha": "40328469c95e"
   },
   {
    "event": "checkpoint",
-   "at": 1798840122,
+   "at": 1798842017,
    "name": "acceptance.json",
-   "sha": "fc9fde9741fe"
+   "sha": "bbf38191b712"
   },
   {
    "event": "acceptance-sealed",
-   "at": 1798840122,
-   "count": 8
+   "at": 1798842017,
+   "count": 4
   },
   {
    "event": "programmer-run",
-   "at": 1798840528,
-   "steps": 35,
+   "at": 1798842166,
+   "steps": 16,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798840551,
+   "at": 1798842183,
    "name": "files.json",
-   "sha": "057ba6c0bad8"
+   "sha": "1c9b3c616e92"
   },
   {
    "event": "checkpoint",
-   "at": 1798840551,
+   "at": 1798842183,
    "name": "critic.json",
-   "sha": "e0b84b12ce3e"
+   "sha": "fb7f899c60fd"
   },
   {
    "event": "critic-round",
-   "at": 1798840551,
-   "problems": 3
-  },
-  {
-   "event": "programmer-run",
-   "at": 1798840759,
-   "steps": 15,
-   "attempts": 1,
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798840782,
-   "name": "files.json",
-   "sha": "00c2549108e7"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798840782,
-   "name": "critic.json",
-   "sha": "0152e99a00bd"
-  },
-  {
-   "event": "critic-round",
-   "at": 1798840782,
+   "at": 1798842183,
    "problems": 2
   },
   {
    "event": "programmer-run",
-   "at": 1798840830,
-   "steps": 5,
-   "attempts": 1,
+   "at": 1798842425,
+   "steps": 10,
+   "attempts": 2,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798840853,
+   "at": 1798842441,
    "name": "files.json",
-   "sha": "fa2613fd7255"
+   "sha": "97ba668af15d"
   },
   {
    "event": "checkpoint",
-   "at": 1798840853,
+   "at": 1798842441,
    "name": "critic.json",
-   "sha": "0152e99a00bd"
+   "sha": "fb7f899c60fd"
   },
   {
    "event": "critic-round",
-   "at": 1798840853,
+   "at": 1798842441,
    "problems": 2
   },
   {
    "event": "programmer-run",
-   "at": 1798840949,
-   "steps": 6,
-   "attempts": 1,
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798840949,
-   "name": "files.json",
-   "sha": "8dcf2fbafbab"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798840949,
-   "name": "critic.json",
-   "sha": "007904c91f37"
-  },
-  {
-   "event": "critic-round",
-   "at": 1798840949,
-   "problems": 1
-  },
-  {
-   "event": "programmer-run",
-   "at": 1798840993,
+   "at": 1798842579,
    "steps": 5,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798841011,
+   "at": 1798842595,
    "name": "files.json",
-   "sha": "e7675a425885"
+   "sha": "bd0e57d92e7d"
   },
   {
    "event": "checkpoint",
-   "at": 1798841011,
+   "at": 1798842595,
    "name": "critic.json",
-   "sha": "b309f156162f"
+   "sha": "fb7f899c60fd"
   },
   {
    "event": "critic-round",
-   "at": 1798841011,
-   "problems": 8
+   "at": 1798842595,
+   "problems": 2
   },
   {
    "event": "programmer-run",
-   "at": 1798841201,
-   "steps": 8,
-   "attempts": 1,
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798841219,
-   "name": "files.json",
-   "sha": "859bbf1efa14"
-  },
-  {
-   "event": "checkpoint",
-   "at": 1798841219,
-   "name": "critic.json",
-   "sha": "b309f156162f"
-  },
-  {
-   "event": "critic-round",
-   "at": 1798841219,
-   "problems": 8
-  },
-  {
-   "event": "programmer-run",
-   "at": 1798841299,
+   "at": 1798842651,
    "steps": 5,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798841317,
+   "at": 1798842668,
    "name": "files.json",
-   "sha": "5d0afc51a4f9"
+   "sha": "97ba668af15d"
   },
   {
    "event": "checkpoint",
-   "at": 1798841317,
+   "at": 1798842668,
    "name": "critic.json",
-   "sha": "b309f156162f"
+   "sha": "fb7f899c60fd"
   },
   {
    "event": "critic-round",
-   "at": 1798841317,
-   "problems": 8
+   "at": 1798842668,
+   "problems": 2
   },
   {
    "event": "repair-early-stop",
-   "at": 1798841317,
-   "round": 6
+   "at": 1798842668,
+   "round": 3
   }
  ],
  "checkpoints": {
-  "meta.json": "bbee9a64b0de",
-  "design.md": "9904ae217650",
-  "plan.md": "e37eb9b6f813",
-  "acceptance.json": "fc9fde9741fe",
-  "files.json": "5d0afc51a4f9",
-  "critic.json": "b309f156162f"
+  "meta.json": "1af8cdf97f3c",
+  "design.md": "ad6273bcdc45",
+  "plan.md": "40328469c95e",
+  "acceptance.json": "bbf38191b712",
+  "files.json": "97ba668af15d",
+  "critic.json": "fb7f899c60fd"
  },
  "acceptance": {
   "sealed": true,
-  "count": 8,
+  "count": 4,
   "ids": [
    "AC1",
    "AC2",
    "AC3",
-   "AC4",
-   "AC5",
-   "AC6",
-   "AC7",
-   "AC8"
+   "AC4"
   ]
  },
  "resumed_from": "",
- "repair_rounds": 6,
- "started": 1798840012,
+ "repair_rounds": 3,
+ "started": 1798841898,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 136,
-  "peak_per_minute": 16,
+  "requests_total": 42,
+  "peak_per_minute": 11,
   "queued_wait_s": 0.0,
   "in_window_now": 4
  }
