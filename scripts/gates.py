@@ -773,7 +773,7 @@ def scenario_plan_problems(scenarios, public_plan):
                     f"required accessible label/heading/status "
                     f"text exactly in the plan prose, or change "
                     f"the scenario to a label the plan requires.")
-    return problems
+    return list(dict.fromkeys(problems))
 
 def sanitize_scenario_problem(problem):
     """Repair feedback for a sealed acceptance failure: criterion id
