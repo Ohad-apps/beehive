@@ -62,12 +62,21 @@ def main():
             headers={"Authorization": "Bearer " + token,
                      "Accept": "application/vnd.github+json",
                      "User-Agent": "beehive-factory"})
-        # GitHub redirects to a signed URL; urllib follows and the
-        # Authorization header is not forwarded cross-host by the
-        # default handler's redirect logic for this API pattern in
-        # practice, and the signed URL needs no auth.
-        with urllib.request.urlopen(req, timeout=120) as r:
-            blob = r.read()
+        # GitHub redirects to a signed URL. urllib would forward
+        # the Authorization header cross-host and the signed host
+        # rejects it (401, benchmark issue #5 rerun), so capture
+        # the redirect and fetch the signed URL without auth.
+        class Grab(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg,
+                                 headers, newurl):
+                raise RuntimeError(newurl)
+        try:
+            with urllib.request.build_opener(Grab()).open(
+                    req, timeout=120) as r:
+                blob = r.read()
+        except RuntimeError as e:
+            with urllib.request.urlopen(str(e), timeout=120) as r:
+                blob = r.read()
         dest.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
             for member in z.namelist():
