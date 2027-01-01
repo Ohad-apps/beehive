@@ -1,44 +1,446 @@
 {
- "issue": 4,
- "title": "[beehive] wingsuit-run: Endless Third-Person Wingsuit Flight",
+ "issue": 5,
+ "title": "[beehive] benchmark: Focus Timer (sealed acceptance)",
  "type": "web",
- "destination": "new:wingsuit-run",
+ "destination": "new:focus-bee-timer",
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 130.4,
-   "thinking": "The user wants a detailed design spec for a wingsuit flight game. Let me analyze the requirements carefully and create a comprehensive design document.\n\nKey points from the requirements:\n- Endless third-person wingsuit flight\n- Tablet tilt controls (DeviceOrientationEvent)\n- Procedural mountain terrain\n- Distance scoring with high score persistence\n- Specific physics parameters\n- Specific performance targets\n- No gradients, glows, generic cards, sounds, external assets\n- Landscape tablet only (390x844 phone, 1280x800 tablet)\n- Genre: game, so need Core loop, Balance numbers, Difficulty curve, Win/lose\n\nLet me structure the design spec with:\n1. Genre classification and mandatory sections\n2. Screen hierarchy and layout\n3. Visual language (colors, typography, spacing)\n4. Controls and interactions\n5. States (loading, playing, collision, run-end, permission)\n6. Camera and physics details\n7. Terrain generation specifics\n8. Scoring and persistence\n9. Edge cases\n\nI need to be very specific about layout regions, control placements, and exact measurements."
+   "seconds": 95.0,
+   "thinking": "The user wants a focus timer web app. Let me analyze the requirements:\n\n1. Type: web, Genre: utility\n2. Preset durations: 5, 15, 25 minutes + custom minutes input\n3. Controls: Start, Pause, Reset with clear labels; Start visible and enabled on load\n4. Display: Large countdown (mm:ss), progress bar/ring, status line (Ready/Running/Paused/Finished)\n5. Completed sessions counter\n6. Finished state with ability to restart\n7. Expose window.__appState updated on every change: screen, timer (seconds remaining), alive\n8. Responsive: phone 390x844 and tablet 1280x800\n9. No external APIs/libraries, compute locally\n10. English only\n11. Result/status area always meaningful text\n\nSince this is a utility genre, I need to include mandatory sections: input -> action -> result.\n\nLet me design this carefully with exact layout specifications for both phone and tablet.\n\nFor utility genre, mandatory sections:\n- Input: preset buttons, custom input, start/pause/reset buttons\n- Action: timer counting down, progress tracking\n- Result: countdown display, progress bar, status line, sessions counter, finished state\n\nI'll design a clean, polished focus timer with:\n- Header with app title\n- Main timer display area (large countdown)\n- Progress ring (circular progress)\n- Status line\n- Preset duration buttons\n- Custom duration input\n- Control buttons (Start, Pause, Reset)\n- Sessions counter\n- Finished state overlay/section\n\nLayout for phone (390x844):\n- Vertical stack, single column\n- Header at top\n- Timer display centered\n- Progress ring around or below timer\n- Status line\n- Preset buttons row\n- Custom input row\n- Control buttons row\n- Sessions counter at bottom\n\nLayout for tablet (1280x800):\n- Can use more horizontal space\n- Maybe two-column layout or centered wider card\n- Timer display larger\n- Controls more spread out\n\nVisual language:\n- Colors: Dark theme for focus (bee theme)\n- Primary: #FFB300 (bee yellow/gold)\n- Background: #1A1A2E (dark navy)\n- Surface: #16213E (dark blue)\n- Text: #E8E8E8 (",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "engineer": {
    "state": "done",
-   "seconds": 90.9,
-   "thinking": "The user wants a build plan for a web-based wingsuit flight game based on the detailed design spec. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. No code, only the plan.\n\nKey constraints:\n- Web app: files are exactly index.html, style.css, app.js\n- Must include genre checklist (game: core loop, balance numbers with units, difficulty curve, reachable win/lose, restart)\n- Layout checks at 390x844 and 1280x800: no overlapping controls/panels, no empty panels, primary control above fold, canvas/scene drawn immediately on load\n- Acceptance checks must be verifiable by clicking and measuring\n\nLet me structure the build plan according to the requirements."
+   "seconds": 41.6,
+   "thinking": "The user wants a build plan for a Focus Timer web app based on the detailed design spec provided. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. The plan must end with a sealed acceptance block containing 3-8 scenarios in the specified JSON format.\n\nLet me analyze the requirements:\n- Web app: index.html, style.css, app.js\n- Utility genre: Input \u2192 Action \u2192 Result\n- Preset durations: 5, 15, 25 min + custom input\n- Start, Pause, Reset controls\n- Large countdown (mm:ss), progress ring, status line\n- Completed sessions counter (persisted)\n- Finished state with restart capability\n- window.__appState updated on every change\n- Responsive: 390x844 and 1280x800, no overlap, no horizontal scroll, primary control above fold, canvas/scene drawn immediately\n- No external APIs/libraries\n- English only\n\nI need to create a comprehensive build plan with:\n1. File structure\n2. Element IDs\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist for utility: input, action, result)\n8. Sealed acceptance block with scenarios\n\nLet me structure this carefully.",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "programmer": {
    "state": "done",
-   "seconds": 602.4,
-   "thinking": "reasoning chars: 0, steps: 9"
+   "seconds": 1521.3,
+   "thinking": "reasoning chars: 0, steps: 5",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "critic": {
-   "state": "done",
-   "seconds": 602.4,
+   "state": "failed",
+   "seconds": 1521.3,
    "thinking": ""
   }
  },
- "result": "published (unjudged)",
- "judge": "unjudged: visual judge unavailable (HTTP 503): {\"error\":{\"message\":\"content safety screening is temporarily unavailable\"}}",
+ "result": "critic failed: acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC5]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC6]: sealed acceptance check failed (locator): a control the acceptance chec",
+ "judge": "",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
- "genre": "game",
+ "genre": "utility",
  "apk_visual_qa": "",
  "fallbacks": [],
- "warnings": [],
- "started": 1798827622,
+ "warnings": [
+  "click[tablet 1280x800]: button #btnPause \"Pause\" is disabled on load; skipped (not a defect by itself).",
+  "click[tablet 1280x800]: button #btnReset \"Reset\" is disabled on load; skipped (not a defect by itself)."
+ ],
+ "failure": {
+  "category": "model-fixable",
+  "stage": "critic bee",
+  "detail": "acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC5]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label. The exact steps and expected value",
+  "retryable": false
+ },
+ "ledger": [
+  {
+   "event": "checkpoint",
+   "at": 1798831337,
+   "name": "meta.json",
+   "sha": "6d27a08f847c"
+  },
+  {
+   "event": "bee-call",
+   "at": 1798831432,
+   "bee": "designer",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "chars": 16978
+  },
+  {
+   "event": "bee-done",
+   "at": 1798831432,
+   "bee": "designer"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831432,
+   "name": "design.md",
+   "sha": "613c7d47faf4"
+  },
+  {
+   "event": "bee-call",
+   "at": 1798831474,
+   "bee": "engineer",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b",
+   "chars": 10687
+  },
+  {
+   "event": "bee-done",
+   "at": 1798831474,
+   "bee": "engineer"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831474,
+   "name": "plan.md",
+   "sha": "99ae3f221bcc"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831474,
+   "name": "acceptance.json",
+   "sha": "a63a0ef82605"
+  },
+  {
+   "event": "acceptance-sealed",
+   "at": 1798831474,
+   "count": 8
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798831760,
+   "steps": 24,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831789,
+   "name": "files.json",
+   "sha": "580f8a39ac75"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831789,
+   "name": "critic.json",
+   "sha": "06e28bb5f3a6"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798831789,
+   "problems": 5
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798831840,
+   "steps": 9,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831866,
+   "name": "files.json",
+   "sha": "669a26a872ec"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831866,
+   "name": "critic.json",
+   "sha": "9d66da332031"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798831866,
+   "problems": 2
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798831941,
+   "steps": 13,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831967,
+   "name": "files.json",
+   "sha": "84d746ab3756"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798831967,
+   "name": "critic.json",
+   "sha": "9d66da332031"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798831967,
+   "problems": 2
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832037,
+   "steps": 7,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832063,
+   "name": "files.json",
+   "sha": "2246977dde88"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832063,
+   "name": "critic.json",
+   "sha": "9d66da332031"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832063,
+   "problems": 2
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832159,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832185,
+   "name": "files.json",
+   "sha": "7e9256225868"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832185,
+   "name": "critic.json",
+   "sha": "9d66da332031"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832185,
+   "problems": 2
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832266,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832290,
+   "name": "files.json",
+   "sha": "87f210cc636c"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832290,
+   "name": "critic.json",
+   "sha": "b8301905fb3d"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832290,
+   "problems": 3
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832382,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832407,
+   "name": "files.json",
+   "sha": "4aaeff344020"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832407,
+   "name": "critic.json",
+   "sha": "9d66da332031"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832407,
+   "problems": 2
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832488,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832513,
+   "name": "files.json",
+   "sha": "2ad1d8014b9b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832513,
+   "name": "critic.json",
+   "sha": "9d66da332031"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832513,
+   "problems": 2
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832600,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832624,
+   "name": "files.json",
+   "sha": "d85b3435c4de"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832624,
+   "name": "critic.json",
+   "sha": "b8301905fb3d"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832624,
+   "problems": 3
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832679,
+   "steps": 4,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832703,
+   "name": "files.json",
+   "sha": "b7a9ca9abd89"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832703,
+   "name": "critic.json",
+   "sha": "5bcb6799220f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832703,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832761,
+   "steps": 4,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832784,
+   "name": "files.json",
+   "sha": "9b95ab9a12ee"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832784,
+   "name": "critic.json",
+   "sha": "5bcb6799220f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832784,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832864,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832887,
+   "name": "files.json",
+   "sha": "699f541d4344"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832887,
+   "name": "critic.json",
+   "sha": "5bcb6799220f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832887,
+   "problems": 4
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798832972,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832995,
+   "name": "files.json",
+   "sha": "699f541d4344"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798832995,
+   "name": "critic.json",
+   "sha": "5bcb6799220f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798832995,
+   "problems": 4
+  }
+ ],
+ "checkpoints": {
+  "meta.json": "6d27a08f847c",
+  "design.md": "613c7d47faf4",
+  "plan.md": "99ae3f221bcc",
+  "acceptance.json": "a63a0ef82605",
+  "files.json": "699f541d4344",
+  "critic.json": "5bcb6799220f"
+ },
+ "acceptance": {
+  "sealed": true,
+  "count": 8,
+  "ids": [
+   "AC1",
+   "AC2",
+   "AC3",
+   "AC4",
+   "AC5",
+   "AC6",
+   "AC7",
+   "AC8"
+  ]
+ },
+ "resumed_from": "",
+ "repair_rounds": 12,
+ "started": 1798831337,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 50,
-  "peak_per_minute": 13,
+  "requests_total": 99,
+  "peak_per_minute": 12,
   "queued_wait_s": 0.0,
-  "in_window_now": 11
- },
- "site": "https://ohad-apps.github.io/wingsuit-run/"
+  "in_window_now": 2
+ }
 }
