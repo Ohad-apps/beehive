@@ -7,8 +7,8 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 
 English only, everywhere: app, repo and agents.
 
-**Current version: 0.2.0** —
-[download beehive.apk (apk-19)](https://github.com/Ohad-apps/beehive/releases/download/apk-19/beehive.apk)
+**Current version: 0.3.0** —
+[download beehive.apk from the latest release](https://github.com/Ohad-apps/beehive/releases)
 
 ## Screenshots
 
@@ -77,6 +77,22 @@ Pages, and comments the result on the issue.
   typography into the plan. Image screening outages surface visibly.
 - **Live page**: watch each bee's state, elapsed time and thinking
   excerpts, with Stop / Rerun.
+- **Light and dark themes**: follows the tablet by default, with a
+  System / Light / Dark choice in Settings. Light mode keeps the
+  black rail and yellow identity on a warm off-white hive (the yellow
+  deepens to amber so text stays readable).
+- **Build-finished notifications**: when you send an issue or watch a
+  running build, the app polls in the background (about every 90
+  seconds) and notifies you when the build finishes or fails; tapping
+  opens Live. Turn it on/off and grant the notification permission in
+  Settings. Honest limits: this is polling, not push, so Android
+  battery saving can delay it by minutes; watching stops after 3
+  hours, needs the GitHub token saved in the app, and force-stopping
+  the app cancels the watcher until you open it again.
+- **Polish**: animated page transitions and question cards, haptics on
+  key actions, loading skeletons and empty states on Live/Projects,
+  48dp touch targets with screen-reader labels, and long-press app
+  shortcuts (New chat, Live). No home-screen widget yet.
 - **Projects page**: everything the hive published, with clear
   **UNJUDGED** badges when the visual judge could not run.
 - **New repo as a first-class destination**: name it in the draft, the
@@ -87,9 +103,9 @@ Pages, and comments the result on the issue.
 
 ## Get the app
 
-Download **beehive.apk v0.2.0** from
-[release apk-19](https://github.com/Ohad-apps/beehive/releases/download/apk-19/beehive.apk)
-(or browse [all releases](https://github.com/Ohad-apps/beehive/releases))
+Download **beehive.apk v0.3.0** from the
+[latest release](https://github.com/Ohad-apps/beehive/releases)
+(browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
 
@@ -126,7 +142,9 @@ One more secret, set once in this repo under
    sent without your explicit approval.
 3. Watch the bees on the **Live** page, or stay in the chat: a result
    card appears there when the build finishes, with the critic verdict
-   and links. Stop or rerun from Live. Note: GitHub's rerun reuses the
+   and links. You can also leave the app: with build notifications on
+   (Settings), it tells you when the build finishes or fails, and
+   tapping the notification opens Live. Stop or rerun from Live. Note: GitHub's rerun reuses the
    original commit, so after a platform fix, close and reopen the
    issue to start a fresh run on the new code.
 4. From the result card, tap **Works**, **Fix this** (drafts a focused

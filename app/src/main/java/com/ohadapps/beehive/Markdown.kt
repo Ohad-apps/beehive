@@ -80,7 +80,7 @@ fun MarkdownText(
                         lineHeight = (fontSizeSp + 4).sp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(BeeBlack, RoundedCornerShape(8.dp))
+                            .background(BeeCodeBg, RoundedCornerShape(8.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
@@ -175,7 +175,7 @@ private fun inlineMarkdown(text: String): AnnotatedString =
                         withStyle(
                             SpanStyle(
                                 fontFamily = FontFamily.Monospace,
-                                background = BeeBlack,
+                                background = BeeCodeBg,
                                 color = BeeYellow
                             )
                         ) {

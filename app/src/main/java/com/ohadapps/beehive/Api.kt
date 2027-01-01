@@ -630,21 +630,42 @@ object Api {
             if (runs == null || runs.length() == 0) {
                 null
             } else {
-                val r = runs.optJSONObject(0) ?: return@withContext null
-                WorkflowRun(
-                    id = r.optLong("id", -1L),
-                    name = r.optString("name").ifBlank { r.optString("display_title") },
-                    status = r.optString("status"),
-                    conclusion = r.optString("conclusion"),
-                    htmlUrl = r.optString("html_url"),
-                    createdAt = r.optString("created_at"),
-                    runStartedAt = r.optString("run_started_at"),
-                    updatedAt = r.optString("updated_at"),
-                    headBranch = r.optString("head_branch"),
-                    event = r.optString("event")
-                )
+                runs.optJSONObject(0)?.let { parseRun(it) }
             }
         }
+
+    /** One workflow run by id, or null when GitHub no longer has it. */
+    suspend fun runById(githubToken: String, runId: Long): WorkflowRun? =
+        withContext(Dispatchers.IO) {
+            val text = try {
+                http(
+                    method = "GET",
+                    url = "$GITHUB_API/repos/$REPO/actions/runs/$runId",
+                    headers = githubHeaders(githubToken),
+                    body = null,
+                    readTimeoutMs = 30_000
+                )
+            } catch (e: ApiException) {
+                if (e.message?.startsWith("HTTP 404") == true) {
+                    return@withContext null
+                }
+                throw e
+            }
+            parseRun(JSONObject(text))
+        }
+
+    private fun parseRun(r: JSONObject): WorkflowRun = WorkflowRun(
+        id = r.optLong("id", -1L),
+        name = r.optString("name").ifBlank { r.optString("display_title") },
+        status = r.optString("status"),
+        conclusion = r.optString("conclusion"),
+        htmlUrl = r.optString("html_url"),
+        createdAt = r.optString("created_at"),
+        runStartedAt = r.optString("run_started_at"),
+        updatedAt = r.optString("updated_at"),
+        headBranch = r.optString("head_branch"),
+        event = r.optString("event")
+    )
 
     suspend fun cancelRun(githubToken: String, runId: Long) {
         withContext(Dispatchers.IO) {

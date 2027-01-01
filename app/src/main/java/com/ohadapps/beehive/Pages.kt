@@ -1,5 +1,9 @@
 package com.ohadapps.beehive
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -54,7 +62,7 @@ private val CANONICAL_BEES = listOf("Designer", "Engineer", "Programmer", "Criti
 // --------------------------------------------------------------------- live
 
 @Composable
-fun LivePage(store: SecureStore) {
+fun LivePage(store: SecureStore, local: LocalStore) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -109,6 +117,28 @@ fun LivePage(store: SecureStore) {
         while (true) {
             nowMs = System.currentTimeMillis()
             delay(1000)
+        }
+    }
+
+    // Build-finished notification: watch active runs in the background,
+    // and notify right away if a watched run completes while we are here.
+    LaunchedEffect(run?.id, run?.status) {
+        val current = run ?: return@LaunchedEffect
+        val running = current.status in listOf(
+            "in_progress", "queued", "waiting", "requested", "pending"
+        )
+        if (running) {
+            BuildNotifications.watch(
+                context,
+                current.id,
+                status?.title?.ifBlank { current.name } ?: current.name
+            )
+        } else if (current.status == "completed" &&
+            local.watchedRunId() == current.id
+        ) {
+            val title = local.watchTitle()
+            BuildNotifications.cancelWatch(context)
+            BuildNotifications.notifyFinished(context, current, title)
         }
     }
 
@@ -200,14 +230,23 @@ fun LivePage(store: SecureStore) {
         }
 
         if (loading && run == null && status == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    color = BeeYellow,
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp
-                )
-                Spacer(Modifier.width(12.dp))
-                Text("Checking the hive...", color = BeeMuted, fontSize = 15.sp)
+            SkeletonPanel(
+                modifier = Modifier.fillMaxWidth(),
+                lines = 2,
+                label = "Loading the latest build"
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                repeat(4) {
+                    SkeletonPanel(
+                        modifier = Modifier.weight(1f),
+                        lines = 3,
+                        label = "Loading bee status"
+                    )
+                }
             }
             return@Column
         }
@@ -338,8 +377,14 @@ fun LivePage(store: SecureStore) {
                                 color = BeeYellow,
                                 fontSize = 14.sp,
                                 modifier = Modifier
-                                    .clickable { openUrl(context, url) }
-                                    .padding(vertical = 4.dp)
+                                    .heightIn(min = 48.dp)
+                                    .semantics {
+                                        contentDescription = "Open $label"
+                                    }
+                                    .clickable(role = Role.Button) {
+                                        openUrl(context, url)
+                                    }
+                                    .padding(vertical = 12.dp)
                             )
                         }
                     }
@@ -358,15 +403,16 @@ private fun RunPanel(
     onRerun: () -> Unit,
     onOpen: (String) -> Boolean
 ) {
+    if (run == null) {
+        EmptyState(
+            title = "No builds yet",
+            body = "No workflow runs yet in Ohad-apps/beehive. " +
+                "Plan something in Chat, approve the draft issue, " +
+                "and the bees will appear here while they work."
+        )
+        return
+    }
     Panel(modifier = Modifier.fillMaxWidth()) {
-        if (run == null) {
-            Text(
-                text = "No workflow runs yet in Ohad-apps/beehive.",
-                color = BeeMuted,
-                fontSize = 15.sp
-            )
-            return@Panel
-        }
         val running = run.status == "in_progress" || run.status == "queued" ||
             run.status == "waiting" || run.status == "requested" ||
             run.status == "pending"
@@ -383,6 +429,10 @@ private fun RunPanel(
                 modifier = Modifier
                     .size(12.dp)
                     .background(stateColor(runStateLabel(run)), CircleShape)
+                    .semantics {
+                        contentDescription =
+                            "Run status: ${runStateLabel(run)}"
+                    }
             )
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -470,9 +520,16 @@ private fun stateColor(state: String): Color {
 private fun BeeCard(bee: BeeStatus, nowMs: Long, modifier: Modifier = Modifier) {
     var showThinking by remember(bee.name) { mutableStateOf(false) }
     val startedMs = parseIsoToMillis(bee.startedAt)
-    Panel(modifier = modifier) {
+    Panel(
+        modifier = modifier.semantics {
+            contentDescription = "${bee.name} bee, state ${bee.state}"
+        }
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HexagonLogo(modifier = Modifier.size(24.dp))
+            HexagonLogo(
+                modifier = Modifier.size(24.dp),
+                contentDescription = null
+            )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = bee.name,
@@ -487,6 +544,9 @@ private fun BeeCard(bee: BeeStatus, nowMs: Long, modifier: Modifier = Modifier) 
                 modifier = Modifier
                     .size(10.dp)
                     .background(stateColor(bee.state), CircleShape)
+                    .semantics {
+                        contentDescription = "${bee.name} status: ${bee.state}"
+                    }
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -531,7 +591,17 @@ private fun BeeCard(bee: BeeStatus, nowMs: Long, modifier: Modifier = Modifier) 
                 color = BeeYellow,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { showThinking = !showThinking }
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        contentDescription =
+                            "${bee.name} thinking log, " +
+                                if (showThinking) "shown" else "hidden"
+                    }
+                    .clickable(role = Role.Button) {
+                        showThinking = !showThinking
+                    }
+                    .padding(vertical = 12.dp)
             )
             if (showThinking) {
                 Spacer(Modifier.height(6.dp))
@@ -610,35 +680,35 @@ fun ProjectsPage(local: LocalStore) {
 
         when {
             loading && projects == null -> {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        color = BeeYellow,
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp
+                Column {
+                    SkeletonPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        lines = 2,
+                        label = "Loading projects"
                     )
-                    Spacer(Modifier.width(12.dp))
-                    Text("Loading projects...", color = BeeMuted, fontSize = 15.sp)
+                    Spacer(Modifier.height(12.dp))
+                    SkeletonPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        lines = 2,
+                        label = "Loading projects"
+                    )
                 }
             }
             missing -> {
-                Panel(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "projects.json is not published yet. " +
-                            "Projects will appear here after the first build.",
-                        color = BeeMuted,
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp
-                    )
-                }
+                EmptyState(
+                    title = "No projects published yet",
+                    body = "projects.json is not published yet. " +
+                        "Projects will appear here after the first build " +
+                        "finishes and the publish job records it."
+                )
             }
             projects.isNullOrEmpty() -> {
-                Panel(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "No projects yet. Plan one in Chat and send the issue.",
-                        color = BeeMuted,
-                        fontSize = 15.sp
-                    )
-                }
+                EmptyState(
+                    title = "No projects yet",
+                    body = "The hive has not published anything yet. " +
+                        "Plan one in Chat, approve the draft issue, " +
+                        "and watch the bees build it on the Live page."
+                )
             }
             else -> {
                 LazyColumn(
@@ -648,7 +718,10 @@ fun ProjectsPage(local: LocalStore) {
                     items(projects ?: emptyList()) { project ->
                         Panel(modifier = Modifier.fillMaxWidth()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                HexagonLogo(modifier = Modifier.size(26.dp))
+                                HexagonLogo(
+                                    modifier = Modifier.size(26.dp),
+                                    contentDescription = null
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Text(
                                     text = project.name,
@@ -660,6 +733,11 @@ fun ProjectsPage(local: LocalStore) {
                                     Spacer(Modifier.width(12.dp))
                                     Box(
                                         modifier = Modifier
+                                            .semantics {
+                                                contentDescription =
+                                                    "Unjudged: the visual " +
+                                                        "judge did not run"
+                                            }
                                             .background(
                                                 BeeYellow,
                                                 RoundedCornerShape(6.dp)
@@ -671,7 +749,7 @@ fun ProjectsPage(local: LocalStore) {
                                     ) {
                                         Text(
                                             text = "UNJUDGED",
-                                            color = Color.Black,
+                                            color = BeeOnYellow,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -684,9 +762,16 @@ fun ProjectsPage(local: LocalStore) {
                                     text = "Site: ${project.site}",
                                     color = BeeYellow,
                                     fontSize = 14.sp,
-                                    modifier = Modifier.clickable {
-                                        openUrl(context, project.site)
-                                    }
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .semantics {
+                                            contentDescription =
+                                                "Open ${project.name} site"
+                                        }
+                                        .clickable(role = Role.Button) {
+                                            openUrl(context, project.site)
+                                        }
+                                        .padding(vertical = 12.dp)
                                 )
                             }
                             if (project.repo.isNotBlank()) {
@@ -695,9 +780,16 @@ fun ProjectsPage(local: LocalStore) {
                                     text = "Repo: ${project.repo}",
                                     color = BeeYellow,
                                     fontSize = 14.sp,
-                                    modifier = Modifier.clickable {
-                                        openUrl(context, project.repo)
-                                    }
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .semantics {
+                                            contentDescription =
+                                                "Open ${project.name} repository"
+                                        }
+                                        .clickable(role = Role.Button) {
+                                            openUrl(context, project.repo)
+                                        }
+                                        .padding(vertical = 12.dp)
                                 )
                             }
                         }
@@ -711,7 +803,12 @@ fun ProjectsPage(local: LocalStore) {
 // ----------------------------------------------------------------- settings
 
 @Composable
-fun SettingsPage(store: SecureStore, local: LocalStore) {
+fun SettingsPage(
+    store: SecureStore,
+    local: LocalStore,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -723,6 +820,13 @@ fun SettingsPage(store: SecureStore, local: LocalStore) {
                 "(Android Keystore). They are never logged."
         )
         Spacer(Modifier.height(18.dp))
+        AppearancePanel(
+            themeMode = themeMode,
+            onThemeModeChange = onThemeModeChange
+        )
+        Spacer(Modifier.height(16.dp))
+        NotificationsPanel(local = local)
+        Spacer(Modifier.height(16.dp))
         SecretField(
             title = "NVIDIA API key",
             hint = "Used for the planning bee chat (Nemotron 3 Ultra).",
@@ -743,6 +847,110 @@ fun SettingsPage(store: SecureStore, local: LocalStore) {
             loadMasked = { masked(store.getGithubToken()) },
             onSave = { store.setGithubToken(it) },
             onDelete = { store.deleteGithubToken() }
+        )
+    }
+}
+
+@Composable
+private fun AppearancePanel(
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit
+) {
+    Panel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Appearance",
+            color = BeeText,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "System follows the tablet. Light keeps the black " +
+                "rail and yellow identity on a warm off-white hive.",
+            color = BeeMuted,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (mode in ThemeMode.entries) {
+                ChoiceChip(
+                    label = mode.label,
+                    selected = themeMode == mode
+                ) { onThemeModeChange(mode) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationsPanel(local: LocalStore) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(local.notificationsEnabled()) }
+    var permissionGranted by remember {
+        mutableStateOf(BuildNotifications.hasPermission(context))
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+    }
+    fun askPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            !BuildNotifications.hasPermission(context)
+        ) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    Panel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Build notifications",
+            color = BeeText,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Get a notification when a watched build finishes " +
+                "or fails, even with the app in the background. Tap it " +
+                "to open Live. This is polling about every 90 seconds, " +
+                "not push: Android battery saving can delay it by " +
+                "minutes, watching stops after 3 hours, and it needs " +
+                "the GitHub token below.",
+            color = BeeMuted,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ChoiceChip(label = "On", selected = enabled) {
+                enabled = true
+                local.setNotificationsEnabled(true)
+                askPermission()
+            }
+            ChoiceChip(label = "Off", selected = !enabled) {
+                enabled = false
+                local.setNotificationsEnabled(false)
+                BuildNotifications.cancelWatch(context)
+            }
+            if (enabled && !permissionGranted) {
+                Spacer(Modifier.width(8.dp))
+                BeeButton(text = "Allow notifications") { askPermission() }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = when {
+                !enabled -> "Notifications are off."
+                permissionGranted -> "Notification permission granted."
+                else -> "Notification permission not granted yet; " +
+                    "builds still finish and show on Live."
+            },
+            color = if (enabled && permissionGranted) BeeGreen else BeeMuted,
+            fontSize = 13.sp
         )
     }
 }

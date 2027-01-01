@@ -1,12 +1,25 @@
 package com.ohadapps.beehive
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,7 +40,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,9 +54,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -47,37 +74,165 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Yellow on black / dark grey. Flat colors only: no gradients, no glow.
-val BeeYellow = Color(0xFFFFC400)
-val BeeBlack = Color(0xFF0A0A0A)
-val BeePanel = Color(0xFF141414)
-val BeePanelAlt = Color(0xFF1E1E1E)
-val BeeBorder = Color(0xFF2A2A2A)
-val BeeText = Color(0xFFF2F2F2)
-val BeeMuted = Color(0xFF9E9E9E)
-val BeeRed = Color(0xFFE57373)
-val BeeGreen = Color(0xFF7BC47F)
+// Yellow / black / grey identity in both themes. Flat colors only: no
+// gradients, no glow. The left rail stays black with yellow in light mode
+// too, so the hive still looks like the hive; the content area flips to a
+// warm off-white with a darker amber (bright #FFC400 text on white would
+// be unreadable, so light-mode yellow is deepened for contrast).
+data class BeePalette(
+    val yellow: Color,
+    val background: Color,
+    val panel: Color,
+    val panelAlt: Color,
+    val border: Color,
+    val text: Color,
+    val muted: Color,
+    val red: Color,
+    val green: Color,
+    val onYellow: Color,
+    val onYellowMuted: Color,
+    val pickBg: Color,
+    val codeBg: Color,
+    val railBg: Color,
+    val railText: Color,
+    val railMuted: Color,
+    val railSelected: Color,
+    val disabledContainer: Color,
+    val isLight: Boolean
+)
+
+private val DarkPalette = BeePalette(
+    yellow = Color(0xFFFFC400),
+    background = Color(0xFF0A0A0A),
+    panel = Color(0xFF141414),
+    panelAlt = Color(0xFF1E1E1E),
+    border = Color(0xFF2A2A2A),
+    text = Color(0xFFF2F2F2),
+    muted = Color(0xFF9E9E9E),
+    red = Color(0xFFE57373),
+    green = Color(0xFF7BC47F),
+    onYellow = Color.Black,
+    onYellowMuted = Color(0xFF5A4500),
+    pickBg = Color(0xFF2A2200),
+    codeBg = Color(0xFF0A0A0A),
+    railBg = Color(0xFF111111),
+    railText = Color(0xFFF2F2F2),
+    railMuted = Color(0xFF9E9E9E),
+    railSelected = Color(0xFF1E1E1E),
+    disabledContainer = Color(0xFF3A3200),
+    isLight = false
+)
+
+private val LightPalette = BeePalette(
+    yellow = Color(0xFF96600A),
+    background = Color(0xFFF7F5EF),
+    panel = Color(0xFFFFFFFF),
+    panelAlt = Color(0xFFEFECE4),
+    border = Color(0xFFDAD3C2),
+    text = Color(0xFF161616),
+    muted = Color(0xFF595959),
+    red = Color(0xFFB3261E),
+    green = Color(0xFF2E7D32),
+    onYellow = Color.White,
+    onYellowMuted = Color(0xFFFFE9B8),
+    pickBg = Color(0xFFFFF3D6),
+    codeBg = Color(0xFFEFE9DC),
+    railBg = Color(0xFF111111),
+    railText = Color(0xFFF2F2F2),
+    railMuted = Color(0xFF9E9E9E),
+    railSelected = Color(0xFF1E1E1E),
+    disabledContainer = Color(0xFFE3DCC8),
+    isLight = true
+)
+
+/**
+ * The active palette, swapped once at theme level by [BeehiveTheme].
+ * The Bee* color tokens below are getters over this snapshot state, so
+ * every existing call site (chat, pages, markdown) becomes theme-aware
+ * without changing, and reading a token in composition subscribes that
+ * composable to palette changes.
+ */
+object BeeThemeState {
+    var palette by mutableStateOf(DarkPalette)
+        internal set
+}
+
+val BeeYellow: Color get() = BeeThemeState.palette.yellow
+/** Page background. Named BeeBlack from the dark-only era; flips in light mode. */
+val BeeBlack: Color get() = BeeThemeState.palette.background
+val BeePanel: Color get() = BeeThemeState.palette.panel
+val BeePanelAlt: Color get() = BeeThemeState.palette.panelAlt
+val BeeBorder: Color get() = BeeThemeState.palette.border
+val BeeText: Color get() = BeeThemeState.palette.text
+val BeeMuted: Color get() = BeeThemeState.palette.muted
+val BeeRed: Color get() = BeeThemeState.palette.red
+val BeeGreen: Color get() = BeeThemeState.palette.green
+val BeeOnYellow: Color get() = BeeThemeState.palette.onYellow
+val BeeOnYellowMuted: Color get() = BeeThemeState.palette.onYellowMuted
+val BeePickBg: Color get() = BeeThemeState.palette.pickBg
+val BeeCodeBg: Color get() = BeeThemeState.palette.codeBg
 
 @Composable
-fun BeehiveTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = BeeYellow,
-            onPrimary = Color.Black,
-            secondary = BeeYellow,
-            onSecondary = Color.Black,
-            background = BeeBlack,
-            onBackground = BeeText,
-            surface = BeePanel,
-            onSurface = BeeText,
-            surfaceVariant = BeePanelAlt,
-            onSurfaceVariant = BeeMuted,
-            outline = BeeBorder,
-            error = BeeRed,
-            onError = Color.Black
-        ),
-        content = content
-    )
+fun BeehiveTheme(
+    mode: ThemeMode = ThemeMode.SYSTEM,
+    content: @Composable () -> Unit
+) {
+    val systemDark = isSystemInDarkTheme()
+    val light = when (mode) {
+        ThemeMode.LIGHT -> true
+        ThemeMode.DARK -> false
+        ThemeMode.SYSTEM -> !systemDark
+    }
+    val palette = if (light) LightPalette else DarkPalette
+    // Swap before MaterialTheme/content read any token, so the first
+    // frame already uses the right palette. BeehiveTheme itself does
+    // not read BeeThemeState, so this write cannot loop.
+    if (BeeThemeState.palette != palette) {
+        BeeThemeState.palette = palette
+    }
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? Activity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = light
+            controller.isAppearanceLightNavigationBars = light
+        }
+    }
+    val scheme = if (light) {
+        lightColorScheme(
+            primary = palette.yellow,
+            onPrimary = palette.onYellow,
+            secondary = palette.yellow,
+            onSecondary = palette.onYellow,
+            background = palette.background,
+            onBackground = palette.text,
+            surface = palette.panel,
+            onSurface = palette.text,
+            surfaceVariant = palette.panelAlt,
+            onSurfaceVariant = palette.muted,
+            outline = palette.border,
+            error = palette.red,
+            onError = palette.onYellow
+        )
+    } else {
+        darkColorScheme(
+            primary = palette.yellow,
+            onPrimary = palette.onYellow,
+            secondary = palette.yellow,
+            onSecondary = palette.onYellow,
+            background = palette.background,
+            onBackground = palette.text,
+            surface = palette.panel,
+            onSurface = palette.text,
+            surfaceVariant = palette.panelAlt,
+            onSurfaceVariant = palette.muted,
+            outline = palette.border,
+            error = palette.red,
+            onError = palette.onYellow
+        )
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
 }
 
 enum class Page(val label: String) {
@@ -88,27 +243,75 @@ enum class Page(val label: String) {
 }
 
 @Composable
-fun BeehiveApp(store: SecureStore, local: LocalStore, demo: Boolean = false) {
+fun BeehiveApp(
+    store: SecureStore,
+    local: LocalStore,
+    demo: Boolean = false,
+    requestedPage: Page? = null,
+    requestSignal: Int = 0,
+    newChatSignal: Int = 0
+) {
     var page by remember { mutableStateOf(Page.Chat) }
+    var themeMode by remember { mutableStateOf(local.getThemeMode()) }
     // Chat state lives here so switching pages does not lose the conversation.
     val chatState = remember {
         ChatUiState().also { if (demo) seedDemoChat(it) }
     }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = BeeBlack) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            LeftRail(page = page, onSelect = { page = it })
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(20.dp)
-            ) {
-                when (page) {
-                    Page.Chat -> ChatPage(store = store, local = local, state = chatState)
-                    Page.Live -> LivePage(store = store)
-                    Page.Projects -> ProjectsPage(local = local)
-                    Page.Settings -> SettingsPage(store = store, local = local)
+    // Notification tap / app shortcut navigation.
+    LaunchedEffect(requestSignal) {
+        if (requestSignal > 0) {
+            requestedPage?.let { page = it }
+        }
+    }
+    LaunchedEffect(newChatSignal) {
+        if (newChatSignal > 0) page = Page.Chat
+    }
+
+    BeehiveTheme(mode = themeMode) {
+        Surface(modifier = Modifier.fillMaxSize(), color = BeeBlack) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                LeftRail(page = page, onSelect = { page = it })
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(20.dp)
+                ) {
+                    AnimatedContent(
+                        targetState = page,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) +
+                                slideInHorizontally(tween(220)) { it / 24 })
+                                .togetherWith(
+                                    fadeOut(tween(160)) +
+                                        slideOutHorizontally(tween(160)) {
+                                            -it / 24
+                                        }
+                                )
+                        },
+                        label = "page"
+                    ) { current ->
+                        when (current) {
+                            Page.Chat -> ChatPage(
+                                store = store,
+                                local = local,
+                                state = chatState,
+                                newChatSignal = newChatSignal
+                            )
+                            Page.Live -> LivePage(store = store, local = local)
+                            Page.Projects -> ProjectsPage(local = local)
+                            Page.Settings -> SettingsPage(
+                                store = store,
+                                local = local,
+                                themeMode = themeMode,
+                                onThemeModeChange = { mode ->
+                                    themeMode = mode
+                                    local.setThemeMode(mode)
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -117,19 +320,20 @@ fun BeehiveApp(store: SecureStore, local: LocalStore, demo: Boolean = false) {
 
 @Composable
 private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
+    val palette = BeeThemeState.palette
     Column(
         modifier = Modifier
             .width(156.dp)
             .fillMaxHeight()
-            .background(Color(0xFF111111))
+            .background(palette.railBg)
             .padding(horizontal = 12.dp, vertical = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HexagonLogo(modifier = Modifier.size(30.dp))
+            HexagonLogo(modifier = Modifier.size(30.dp), color = Color(0xFFFFC400))
             Spacer(Modifier.width(10.dp))
             Text(
                 text = "beehive",
-                color = BeeText,
+                color = palette.railText,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -137,7 +341,7 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             text = "bee software factory",
-            color = BeeMuted,
+            color = palette.railMuted,
             fontSize = 11.sp
         )
         Spacer(Modifier.height(28.dp))
@@ -152,25 +356,35 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
         Spacer(Modifier.weight(1f))
         Text(
             text = "Planning bee:\nNemotron 3 Ultra",
-            color = BeeMuted,
+            color = palette.railMuted,
             fontSize = 11.sp,
             lineHeight = 15.sp
         )
         Spacer(Modifier.height(8.dp))
-        Text(text = "v0.2.0", color = BeeMuted, fontSize = 11.sp)
+        Text(text = "v0.3.0", color = palette.railMuted, fontSize = 11.sp)
     }
 }
 
 @Composable
 private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    val palette = BeeThemeState.palette
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .background(
-                if (selected) BeePanelAlt else Color.Transparent,
+                if (selected) palette.railSelected else Color.Transparent,
                 RoundedCornerShape(8.dp)
             )
-            .clickable { onClick() }
+            .semantics {
+                this.selected = selected
+                contentDescription = "$label page"
+            }
+            .clickable(role = Role.Tab) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(vertical = 12.dp, horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -179,14 +393,16 @@ private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit) {
                 .width(4.dp)
                 .height(20.dp)
                 .background(
-                    if (selected) BeeYellow else Color.Transparent,
+                    // Rail stays black in both themes, so the selected
+                    // marker keeps the bright hive yellow.
+                    if (selected) Color(0xFFFFC400) else Color.Transparent,
                     RoundedCornerShape(2.dp)
                 )
         )
         Spacer(Modifier.width(10.dp))
         Text(
             text = label,
-            color = if (selected) BeeYellow else BeeText,
+            color = if (selected) Color(0xFFFFC400) else palette.railText,
             fontSize = 16.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )
@@ -194,8 +410,17 @@ private fun NavItem(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun HexagonLogo(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
+fun HexagonLogo(
+    modifier: Modifier = Modifier,
+    contentDescription: String? = "beehive logo",
+    color: Color = BeeYellow
+) {
+    val described = if (contentDescription == null) {
+        modifier.clearAndSetSemantics { }
+    } else {
+        modifier.semantics { this.contentDescription = contentDescription }
+    }
+    Canvas(modifier = described) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val radius = size.minDimension / 2f - 2f
@@ -207,8 +432,8 @@ fun HexagonLogo(modifier: Modifier = Modifier) {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
-        drawPath(path = path, color = BeeYellow, style = Stroke(width = 3f))
-        drawCircle(color = BeeYellow, radius = radius * 0.22f, center = Offset(cx, cy))
+        drawPath(path = path, color = color, style = Stroke(width = 3f))
+        drawCircle(color = color, radius = radius * 0.22f, center = Offset(cx, cy))
     }
 }
 
@@ -235,13 +460,18 @@ fun BeeButton(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onClick()
+        },
         enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = BeeYellow,
-            contentColor = Color.Black,
-            disabledContainerColor = Color(0xFF3A3200),
+            contentColor = BeeOnYellow,
+            disabledContainerColor = BeeThemeState.palette.disabledContainer,
             disabledContentColor = BeeMuted
         ),
         shape = RoundedCornerShape(8.dp)
@@ -257,9 +487,14 @@ fun GhostButton(
     textColor: Color = BeeText,
     onClick: () -> Unit
 ) {
+    val haptics = LocalHapticFeedback.current
     OutlinedButton(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(8.dp),
         border = ButtonDefaults.outlinedButtonBorder(enabled = enabled)
     ) {
@@ -269,8 +504,10 @@ fun GhostButton(
 
 @Composable
 fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Box(
         modifier = Modifier
+            .heightIn(min = 48.dp)
             .background(
                 if (selected) BeeYellow else BeePanelAlt,
                 RoundedCornerShape(8.dp)
@@ -280,12 +517,20 @@ fun ChoiceChip(label: String, selected: Boolean, onClick: () -> Unit) {
                 if (selected) BeeYellow else BeeBorder,
                 RoundedCornerShape(8.dp)
             )
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 9.dp)
+            .semantics {
+                this.selected = selected
+                contentDescription = label
+            }
+            .clickable(role = Role.RadioButton) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (selected) Color.Black else BeeText,
+            color = if (selected) BeeOnYellow else BeeText,
             fontSize = 14.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )
@@ -303,11 +548,82 @@ fun PageTitle(title: String, subtitle: String) {
         text = title,
         color = BeeText,
         fontSize = 26.sp,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.semantics { contentDescription = title }
     )
     if (subtitle.isNotBlank()) {
         Spacer(Modifier.height(4.dp))
         Text(text = subtitle, color = BeeMuted, fontSize = 14.sp)
+    }
+}
+
+/** Pulsing placeholder panel shown while a page loads its first data. */
+@Composable
+fun SkeletonPanel(
+    modifier: Modifier = Modifier,
+    lines: Int = 3,
+    label: String = "Loading"
+) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(700),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeletonAlpha"
+    )
+    Panel(
+        modifier = modifier.semantics { contentDescription = label }
+    ) {
+        for (i in 0 until lines) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(if (i == lines - 1) 0.55f else 0.9f)
+                    .height(16.dp)
+                    .graphicsLayer { this.alpha = alpha }
+                    .background(BeePanelAlt, RoundedCornerShape(6.dp))
+            )
+            if (i < lines - 1) Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+/** Friendly empty state: what is missing and what to do next. */
+@Composable
+fun EmptyState(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
+    Panel(modifier = modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HexagonLogo(
+                modifier = Modifier.size(28.dp),
+                contentDescription = null
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = title,
+                color = BeeText,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = body,
+            color = BeeMuted,
+            fontSize = 15.sp,
+            lineHeight = 21.sp
+        )
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(14.dp))
+            BeeButton(text = actionLabel) { onAction() }
+        }
     }
 }
 

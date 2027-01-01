@@ -6,9 +6,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Non-secret local data: constitution, saved chats, project lessons.
+ * Non-secret local data: constitution, saved chats, project lessons,
+ * appearance and build-notification preferences.
  * Plain SharedPreferences on the tablet only. Secrets stay in SecureStore.
  */
+
+/** Appearance choice. SYSTEM follows the tablet's dark/light setting. */
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
 
 data class SavedChat(
     val id: String,
@@ -186,9 +194,62 @@ class LocalStore(context: Context) {
         prefs.edit().putString(KEY_LESSONS, arr.toString()).apply()
     }
 
+    // ------------------------------------------------------------ appearance
+
+    fun getThemeMode(): ThemeMode =
+        try {
+            ThemeMode.valueOf(
+                prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name)
+                    ?: ThemeMode.SYSTEM.name
+            )
+        } catch (ignored: Exception) {
+            ThemeMode.SYSTEM
+        }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    // ------------------------------------------------- build notifications
+
+    fun notificationsEnabled(): Boolean =
+        prefs.getBoolean(KEY_NOTIFY_ENABLED, true)
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_ENABLED, enabled).apply()
+    }
+
+    /** Run id being watched for a finish notification; 0 = not known yet. */
+    fun watchedRunId(): Long = prefs.getLong(KEY_WATCH_RUN_ID, 0L)
+
+    fun watchStartedAtMs(): Long = prefs.getLong(KEY_WATCH_STARTED_MS, 0L)
+
+    fun watchTitle(): String = prefs.getString(KEY_WATCH_TITLE, "") ?: ""
+
+    fun setWatch(runId: Long, startedAtMs: Long, title: String) {
+        prefs.edit()
+            .putLong(KEY_WATCH_RUN_ID, runId)
+            .putLong(KEY_WATCH_STARTED_MS, startedAtMs)
+            .putString(KEY_WATCH_TITLE, title)
+            .apply()
+    }
+
+    fun clearWatch() {
+        prefs.edit()
+            .remove(KEY_WATCH_RUN_ID)
+            .remove(KEY_WATCH_STARTED_MS)
+            .remove(KEY_WATCH_TITLE)
+            .apply()
+    }
+
     companion object {
         private const val KEY_CONSTITUTION = "constitution"
         private const val KEY_CHATS = "saved_chats"
         private const val KEY_LESSONS = "project_lessons"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_NOTIFY_ENABLED = "notify_enabled"
+        private const val KEY_WATCH_RUN_ID = "watch_run_id"
+        private const val KEY_WATCH_STARTED_MS = "watch_started_ms"
+        private const val KEY_WATCH_TITLE = "watch_title"
     }
 }

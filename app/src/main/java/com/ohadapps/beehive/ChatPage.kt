@@ -11,6 +11,10 @@ import android.speech.RecognizerIntent
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +45,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,7 +64,12 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,6 +141,10 @@ class ChatUiState {
     var pendingImageBase64 by mutableStateOf<String?>(null)
     var imageFocus by mutableStateOf("all of it: layout, colors, typography")
     var imageBusy by mutableStateOf(false)
+
+    // Last handled "New chat" shortcut signal, so returning to the
+    // Chat page does not wipe the conversation a second time.
+    var handledNewChatSignal = 0
 
     // Guards against a cancelled request writing back into the UI.
     var requestGeneration = 0
@@ -218,7 +233,12 @@ fun seedDemoChat(state: ChatUiState) {
 }
 
 @Composable
-fun ChatPage(store: SecureStore, local: LocalStore, state: ChatUiState) {
+fun ChatPage(
+    store: SecureStore,
+    local: LocalStore,
+    state: ChatUiState,
+    newChatSignal: Int = 0
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val listState = rememberLazyListState()
@@ -462,6 +482,16 @@ fun ChatPage(store: SecureStore, local: LocalStore, state: ChatUiState) {
             } else {
                 " - ${chat.title}"
             }
+    }
+
+    // App shortcut "New chat".
+    LaunchedEffect(newChatSignal) {
+        if (newChatSignal > 0 &&
+            newChatSignal != state.handledNewChatSignal
+        ) {
+            state.handledNewChatSignal = newChatSignal
+            newChat()
+        }
     }
 
     fun answerQuestion(answer: String) {
@@ -819,14 +849,19 @@ fun ChatPage(store: SecureStore, local: LocalStore, state: ChatUiState) {
 
             if (state.questions.isNotEmpty() && !state.busy) {
                 Spacer(Modifier.height(12.dp))
-                QuestionCard(
-                    question = state.questions[state.questionIndex],
-                    index = state.questionIndex,
-                    total = state.questions.size,
-                    otherText = state.otherText,
-                    onOtherChange = { state.otherText = it },
-                    onAnswer = { answerQuestion(it) }
-                )
+                key(
+                    state.questionIndex,
+                    state.questions[state.questionIndex].question
+                ) {
+                    QuestionCard(
+                        question = state.questions[state.questionIndex],
+                        index = state.questionIndex,
+                        total = state.questions.size,
+                        otherText = state.otherText,
+                        onOtherChange = { state.otherText = it },
+                        onAnswer = { answerQuestion(it) }
+                    )
+                }
             }
 
             if (state.pendingImageBase64 != null) {
@@ -1046,7 +1081,12 @@ private fun HistoryPanel(
                             RoundedCornerShape(8.dp)
                         )
                         .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
-                        .clickable { onOpen(chat) }
+                        .heightIn(min = 48.dp)
+                        .semantics {
+                            contentDescription =
+                                "Open saved chat ${chat.title}, ${chat.status}"
+                        }
+                        .clickable(role = Role.Button) { onOpen(chat) }
                         .padding(horizontal = 12.dp, vertical = 10.dp)
                 ) {
                     Text(
@@ -1073,7 +1113,16 @@ private fun HistoryPanel(
                             "Delete",
                             color = BeeRed,
                             fontSize = 12.sp,
-                            modifier = Modifier.clickable { onDelete(chat) }
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics {
+                                    contentDescription =
+                                        "Delete saved chat ${chat.title}"
+                                }
+                                .clickable(role = Role.Button) {
+                                    onDelete(chat)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 14.dp)
                         )
                     }
                 }
@@ -1150,7 +1199,7 @@ private fun MessageBubble(turn: ChatTurn) {
         ) {
             Text(
                 text = if (isUser) "You" else "Planning bee",
-                color = if (isUser) Color(0xFF5A4500) else BeeYellow,
+                color = if (isUser) BeeOnYellowMuted else BeeYellow,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -1161,7 +1210,7 @@ private fun MessageBubble(turn: ChatTurn) {
             Spacer(Modifier.height(4.dp))
             MarkdownText(
                 markdown = turn.content,
-                color = if (isUser) Color.Black else BeeText
+                color = if (isUser) BeeOnYellow else BeeText
             )
         }
     }
@@ -1234,7 +1283,14 @@ private fun ReasoningBlock(reasoning: String) {
             color = BeeMuted,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.clickable { expanded = !expanded }
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .semantics {
+                    contentDescription =
+                        if (expanded) "Hide thinking" else "Show thinking"
+                }
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .padding(vertical = 12.dp)
         )
         if (expanded) {
             Spacer(Modifier.height(6.dp))
@@ -1267,7 +1323,26 @@ private fun QuestionCard(
     onOtherChange: (String) -> Unit,
     onAnswer: (String) -> Unit
 ) {
-    Panel(modifier = Modifier.fillMaxWidth()) {
+    val haptics = LocalHapticFeedback.current
+    fun answer(value: String) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onAnswer(value)
+    }
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { visible = true }
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(260)) +
+            slideInVertically(tween(260)) { it / 6 }
+    ) {
+    Panel(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription =
+                    "Question ${index + 1} of $total: ${question.question}"
+            }
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "Question ${index + 1} of $total",
@@ -1282,8 +1357,12 @@ private fun QuestionCard(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
-                    .clickable { onAnswer(SKIP_ANSWER) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        contentDescription = "Skip this question"
+                    }
+                    .clickable(role = Role.Button) { answer(SKIP_ANSWER) }
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -1300,8 +1379,9 @@ private fun QuestionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .background(
-                        if (isPick) Color(0xFF2A2200) else BeeBlack,
+                        if (isPick) BeePickBg else BeeBlack,
                         RoundedCornerShape(10.dp)
                     )
                     .border(
@@ -1309,7 +1389,19 @@ private fun QuestionCard(
                         if (isPick) BeeYellow else BeeBorder,
                         RoundedCornerShape(10.dp)
                     )
-                    .clickable { onAnswer(option.label) }
+                    .semantics {
+                        contentDescription = buildString {
+                            append(option.label)
+                            if (isPick) append(", bee's pick")
+                            if (option.description.isNotBlank()) {
+                                append(". ")
+                                append(option.description)
+                            }
+                        }
+                    }
+                    .clickable(role = Role.RadioButton) {
+                        answer(option.label)
+                    }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1332,7 +1424,7 @@ private fun QuestionCard(
                             ) {
                                 Text(
                                     text = "Bee's pick",
-                                    color = Color.Black,
+                                    color = BeeOnYellow,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1373,8 +1465,9 @@ private fun QuestionCard(
             GhostButton(
                 text = "Use other",
                 enabled = otherText.isNotBlank()
-            ) { onAnswer(otherText.trim()) }
+            ) { answer(otherText.trim()) }
         }
+    }
     }
 }
 
@@ -1881,6 +1974,7 @@ private fun DraftPanel(
     onSent: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     fun transcript(): String =
         state.messages.joinToString("\n\n") { turn ->
@@ -2138,6 +2232,13 @@ private fun DraftPanel(
                 )
                 state.chatStatus = "building"
                 state.resultStatus = null
+                // Notify when this build finishes, even if the app
+                // goes to the background (see Notify.kt for limits).
+                BuildNotifications.watch(
+                    context,
+                    0L,
+                    state.draftTitle.trim()
+                )
                 onSent()
             } catch (e: CancellationException) {
                 // ignore

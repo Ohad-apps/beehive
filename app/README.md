@@ -1,10 +1,12 @@
 # beehive Android app
 
 Landscape-only tablet app (built for the Samsung Tab S8+) for the beehive
-software factory. Yellow (#FFC400) on black / dark grey, English only.
-The agents are called bees: Designer, Engineer, Programmer, Critic.
-Current version: **0.2.0** (versionCode 2), released as
-[apk-19](https://github.com/Ohad-apps/beehive/releases/download/apk-19/beehive.apk).
+software factory. Yellow (#FFC400) on black / dark grey, English only,
+with a light theme that keeps the black rail and deepens the yellow to
+amber on warm off-white. The agents are called bees: Designer,
+Engineer, Programmer, Critic.
+Current version: **0.3.0** (versionCode 3), released as an `apk-*`
+asset on the [releases page](https://github.com/Ohad-apps/beehive/releases).
 
 ## Layout of this folder
 
@@ -13,8 +15,13 @@ nested `app/app`). Gradle files live here; sources are under
 `src/main/java/com/ohadapps/beehive/`.
 
 - `MainActivity.kt` - entry point, landscape.
-- `BeehiveApp.kt` - theme, left rail navigation (Chat / Live / Projects /
-  Settings), shared widgets and helpers.
+- `BeehiveApp.kt` - dark/light palettes (theme-aware `Bee*` color
+  tokens swapped at theme level), left rail navigation (Chat / Live /
+  Projects / Settings) with animated page transitions, shared widgets
+  (48dp targets, haptics, skeletons, empty states) and helpers.
+- `Notify.kt` - build-finished notifications: a JobScheduler watcher
+  (platform API, no WorkManager dependency) polls the watched workflow
+  run about every 90 seconds and posts a notification that opens Live.
 - `ChatPage.kt` - planning chat: streaming replies, Claude-style question
   cards, live plan panel, structured draft with critique + validation,
   result card with Works / Fix this / Next feature, voice input, image
@@ -119,6 +126,18 @@ configured and minification is disabled.
   and reopen the issue for a fresh run on new code.
 - **Projects** - lists `projects.json`: name, site/APK link, repo link,
   yellow UNJUDGED badge when marked, lesson line.
+- **Appearance** - System / Light / Dark in Settings, persisted in
+  `LocalStore`; System follows the tablet. The left rail stays black
+  with bright yellow in both themes.
+- **Build notifications** - on/off plus the Android 13+
+  `POST_NOTIFICATIONS` permission flow in Settings. Sending an issue
+  or viewing an active run starts a watch; a persisted JobScheduler
+  job polls the run (by id once known; before that it adopts the next
+  factory run) and notifies on completion/failure, opening Live on
+  tap. Limits: polling not push, Doze/battery saver can delay it,
+  3-hour cap, needs the saved GitHub token, force-stop cancels it
+  until the app is reopened. Long-press shortcuts: New chat, Live.
+  No home-screen widget yet.
 - **Settings** - NVIDIA API key and GitHub token, stored encrypted on the
   device only, masked, save + delete per key; the editable
   **constitution** (standing preferences injected into the planning bee
