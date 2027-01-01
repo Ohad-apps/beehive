@@ -29,7 +29,8 @@ data class SavedChat(
     val issueUrl: String = "",
     val repoName: String = "",
     val acceptanceCriteria: List<String> = emptyList(),
-    val summaryLine: String = ""
+    val summaryLine: String = "",
+    val memory: List<String> = emptyList()
 ) {
     fun toJson(): JSONObject {
         val msgs = JSONArray()
@@ -52,6 +53,7 @@ data class SavedChat(
             .put("repo_name", repoName)
             .put("acceptance_criteria", JSONArray(acceptanceCriteria))
             .put("summary_line", summaryLine)
+            .put("memory", JSONArray(memory))
     }
 
     companion object {
@@ -76,7 +78,8 @@ data class SavedChat(
                 issueUrl = obj.optString("issue_url"),
                 repoName = obj.optString("repo_name"),
                 acceptanceCriteria = obj.stringList("acceptance_criteria"),
-                summaryLine = obj.optString("summary_line")
+                summaryLine = obj.optString("summary_line"),
+                memory = obj.stringList("memory")
             )
         }
     }

@@ -131,4 +131,36 @@ class PlanTest {
         // Round-trip through JSONObject to catch invalid structures.
         JSONObject(schema.toString())
     }
+
+    @Test
+    fun memoryRecordsAskedAnsweredRejectedAndOpen() {
+        val q = StructuredQuestion(
+            "controls", "How should it move?",
+            listOf(QuestionOption("Follow finger"), QuestionOption("Joystick")),
+            recommended = 0
+        )
+        assertTrue(memoryAsked(listOf(q)).contains("Follow finger"))
+        val answered = memoryAnswer(q, "Joystick", false)
+        assertTrue(answered.contains("-> Joystick"))
+        assertTrue(answered.contains("rejected: Follow finger"))
+        val skipped = memoryAnswer(q, "Follow finger", true)
+        assertTrue(skipped.contains("skipped"))
+        assertTrue(memoryOpen(q).contains("Still open"))
+    }
+
+    @Test
+    fun memoryCapsAndReachesPrompt() {
+        val many = (1..200).map { "entry $it " + "x".repeat(80) }
+        val capped = capMemory(many)
+        assertTrue(capped.size <= MEMORY_MAX_ENTRIES)
+        assertTrue(capped.sumOf { it.length + 2 } <= MEMORY_MAX_CHARS)
+        assertEquals(many.last(), capped.last())
+        val prompt = planningSystemPrompt(
+            constitution = "", lessons = emptyList(), plan = null,
+            projectContext = "",
+            memory = listOf("Q: Controls? -> Joystick")
+        )
+        assertTrue(prompt.contains("CONVERSATION MEMORY"))
+        assertTrue(prompt.contains("Joystick"))
+    }
 }

@@ -53,7 +53,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,10 +123,13 @@ class ChatUiState {
     var draftWarnings by mutableStateOf<List<String>>(emptyList())
     var critiqueNotes by mutableStateOf<List<String>>(emptyList())
 
-    // Draft generation runs in a scope owned by this state (which
-    // lives at app level), so switching the right-panel tab or the
-    // page never kills it silently.
-    val draftScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    // Rolling deterministic conversation memory (see Plan.kt).
+    val memory = mutableStateListOf<String>()
+
+    // Chat, image description and draft generation run in a scope
+    // owned by this state (which lives at app level), so switching
+    // page or right-panel tab never kills them silently.
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     var draftJob: Job? = null
     var draftGeneration = 0
     var draftStage by mutableStateOf<String?>(null)
@@ -245,6 +247,15 @@ fun seedDemoChat(state: ChatUiState) {
     state.draftType = "android-apk"
     state.draftDestination = "new"
     state.draftRepoName = "fih"
+    // Land on question 2 so the Back control is visible in shots.
+    if (state.questions.size > 1) {
+        state.answers.add(state.questions[0] to "Follow finger")
+        state.questionIndex = 1
+    }
+    state.memory.add(memoryAsked(state.questions))
+    state.memory.add(
+        memoryAnswer(state.questions[0], "Follow finger", false)
+    )
 }
 
 /**
@@ -279,7 +290,6 @@ fun ChatPage(
     state: ChatUiState,
     newChatSignal: Int = 0
 ) {
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
@@ -301,7 +311,8 @@ fun ChatPage(
                 repoName = state.draftRepoName,
                 acceptanceCriteria = state.draftSpec?.acceptanceCriteria
                     ?: state.plan?.acceptanceCriteria ?: emptyList(),
-                summaryLine = state.plan?.summary ?: ""
+                summaryLine = state.plan?.summary ?: "",
+                memory = capMemory(state.memory)
             )
         )
         state.history = local.listChats()
@@ -328,6 +339,16 @@ fun ChatPage(
         }
     }
 
+    fun recordMemory(entry: String) {
+        if (entry.isBlank() || state.memory.lastOrNull() == entry) return
+        state.memory.add(entry)
+        val capped = capMemory(state.memory)
+        if (capped.size != state.memory.size) {
+            state.memory.clear()
+            state.memory.addAll(capped)
+        }
+    }
+
     fun applyPlan(plan: PlanState?) {
         if (plan == null) return
         state.plan = plan
@@ -348,8 +369,28 @@ fun ChatPage(
             "(The planning bee sent questions below.)"
         }
         state.messages.add(ChatTurn("assistant", visible, reasoning))
+        val planBefore = state.plan
         applyPlan(parsed.plan)
+        parsed.plan?.let { plan ->
+            if (!plan.isEmpty() &&
+                (plan.name != planBefore?.name ||
+                    plan.summary != planBefore?.summary ||
+                    plan.coreFeatures != planBefore?.coreFeatures)
+            ) {
+                recordMemory(
+                    "Plan now: ${plan.name.ifBlank { "unnamed" }} - " +
+                        plan.summary +
+                        if (plan.coreFeatures.isNotEmpty()) {
+                            " Features: " +
+                                plan.coreFeatures.joinToString("; ")
+                        } else {
+                            ""
+                        }
+                )
+            }
+        }
         if (parsed.questions.isNotEmpty()) {
+            recordMemory(memoryAsked(parsed.questions))
             state.questions.clear()
             state.questions.addAll(parsed.questions)
             state.questionIndex = 0
@@ -381,14 +422,15 @@ fun ChatPage(
             constitution = local.getConstitution(),
             lessons = local.listLessons().map { "${it.project}: ${it.lesson}" },
             plan = state.plan,
-            projectContext = state.projectContext
+            projectContext = state.projectContext,
+            memory = state.memory.toList()
         )
         val history = listOf(ChatTurn("system", system)) +
             state.messages.takeLast(40)
         var contentSoFar = ""
         var reasoningSoFar = ""
         var lastFlushMs = 0L
-        state.currentJob = scope.launch {
+        state.currentJob = state.appScope.launch {
             try {
                 val reply = Api.chatStream(
                     apiKey = apiKey,
@@ -416,7 +458,18 @@ fun ChatPage(
                     finishAssistantReply(reply.content, reply.reasoning)
                 }
             } catch (e: CancellationException) {
-                // Stop pressed; partial text is kept by cancelRequest().
+                // Stop increments the generation first and keeps the
+                // partial itself. Any other cancellation keeps the
+                // partial here and says so, never silently.
+                if (generation == state.requestGeneration) {
+                    if (contentSoFar.isNotBlank()) {
+                        finishAssistantReply(
+                            contentSoFar, reasoningSoFar.ifBlank { null }
+                        )
+                    }
+                    state.error = "Reply interrupted; " +
+                        "the partial answer was kept."
+                }
             } catch (e: Exception) {
                 if (generation == state.requestGeneration) {
                     if (contentSoFar.isNotBlank()) {
@@ -440,6 +493,22 @@ fun ChatPage(
     fun sendUserText(text: String) {
         val clean = text.trim()
         if (clean.isEmpty() || state.busy) return
+        if (state.questions.isNotEmpty()) {
+            // Free text instead of finishing the cards: record what
+            // was answered and what stays open, then clear cards.
+            for (i in state.questions.indices) {
+                if (i >= state.answers.size) {
+                    recordMemory(memoryOpen(state.questions[i]))
+                }
+            }
+            state.questions.clear()
+            state.questionIndex = 0
+            state.answers.clear()
+            state.otherText = ""
+        }
+        if (!clean.startsWith("My answers:")) {
+            recordMemory("User said: " + clean.take(240))
+        }
         state.messages.add(ChatTurn("user", clean))
         state.whereLeftOff = null
         saveChat()
@@ -475,6 +544,7 @@ fun ChatPage(
         saveChat()
         state.chatId = UUID.randomUUID().toString()
         state.messages.clear()
+        state.memory.clear()
         state.input = ""
         state.error = null
         state.questions.clear()
@@ -505,6 +575,8 @@ fun ChatPage(
         state.chatId = chat.id
         state.messages.clear()
         state.messages.addAll(chat.messages)
+        state.memory.clear()
+        state.memory.addAll(capMemory(chat.memory))
         state.plan = chat.plan
         state.chatStatus = chat.status
         state.sentIssue = if (chat.issueNumber > 0) {
@@ -534,10 +606,60 @@ fun ChatPage(
         }
     }
 
+    fun previousQuestion() {
+        if (state.questionIndex <= 0) return
+        state.questionIndex--
+        val previous = state.answers.getOrNull(state.questionIndex)
+        val question = state.questions.getOrNull(state.questionIndex)
+        // Restore free text so it can be edited, not retyped.
+        state.otherText = if (previous != null && question != null &&
+            previous.second != SKIP_ANSWER &&
+            question.options.none { it.label == previous.second }
+        ) {
+            previous.second
+        } else {
+            ""
+        }
+    }
+
     fun answerQuestion(answer: String) {
-        val question = state.questions.getOrNull(state.questionIndex) ?: return
+        val question = state.questions.getOrNull(state.questionIndex)
+            ?: return
+        val resolved = if (answer == SKIP_ANSWER) {
+            question.options[question.recommended].label
+        } else {
+            answer
+        }
+        val existing = state.answers.getOrNull(state.questionIndex)
+        if (existing != null) {
+            // Revisiting via Back: replace this and later answers.
+            while (state.answers.size > state.questionIndex) {
+                state.answers.removeAt(state.answers.lastIndex)
+            }
+            if (existing.second != answer) {
+                recordMemory(
+                    "Corrected answer: ${question.question} -> " +
+                        (if (answer == SKIP_ANSWER) {
+                            "skipped; bee pick: $resolved"
+                        } else {
+                            answer
+                        }) +
+                        " (was: " +
+                        (if (existing.second == SKIP_ANSWER) {
+                            "skipped"
+                        } else {
+                            existing.second
+                        }) + ")"
+                )
+            }
+        } else {
+            recordMemory(
+                memoryAnswer(question, resolved, answer == SKIP_ANSWER)
+            )
+        }
         state.answers.add(question to answer)
         state.otherText = ""
+        saveChat()
         if (state.questionIndex < state.questions.size - 1) {
             state.questionIndex++
             return
@@ -603,7 +725,7 @@ fun ChatPage(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
+        state.appScope.launch {
             try {
                 val base64 = withContext(Dispatchers.IO) {
                     encodeImageForVision(context, uri)
@@ -633,7 +755,7 @@ fun ChatPage(
         }
         state.imageBusy = true
         state.error = null
-        scope.launch {
+        state.appScope.launch {
             try {
                 val description = Api.describeImage(
                     apiKey = apiKey,
@@ -649,7 +771,8 @@ fun ChatPage(
                         "\n\nFold this into the plan design tokens."
                 )
             } catch (e: CancellationException) {
-                // ignore
+                state.error = "Image description interrupted; " +
+                    "the image is still attached."
             } catch (e: Exception) {
                 state.error = e.message ?: "Image description failed."
             } finally {
@@ -898,8 +1021,11 @@ fun ChatPage(
                         index = state.questionIndex,
                         total = state.questions.size,
                         otherText = state.otherText,
+                        previousAnswer = state.answers
+                            .getOrNull(state.questionIndex)?.second,
                         onOtherChange = { state.otherText = it },
-                        onAnswer = { answerQuestion(it) }
+                        onAnswer = { answerQuestion(it) },
+                        onBack = { previousQuestion() }
                     )
                 }
             }
@@ -1360,8 +1486,10 @@ private fun QuestionCard(
     index: Int,
     total: Int,
     otherText: String,
+    previousAnswer: String? = null,
     onOtherChange: (String) -> Unit,
-    onAnswer: (String) -> Unit
+    onAnswer: (String) -> Unit,
+    onBack: () -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     fun answer(value: String) {
@@ -1384,6 +1512,21 @@ private fun QuestionCard(
             }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (index > 0) {
+                Text(
+                    text = "< Back",
+                    color = BeeYellow,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics {
+                            contentDescription = "Back to previous question"
+                        }
+                        .clickable(role = Role.Button) { onBack() }
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                )
+            }
             Text(
                 text = "Question ${index + 1} of $total",
                 color = BeeYellow,
@@ -1416,17 +1559,18 @@ private fun QuestionCard(
         Spacer(Modifier.height(12.dp))
         question.options.forEachIndexed { i, option ->
             val isPick = i == question.recommended
+            val isChosen = previousAnswer == option.label
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .background(
-                        if (isPick) BeePickBg else BeeBlack,
+                        if (isChosen || isPick) BeePickBg else BeeBlack,
                         RoundedCornerShape(10.dp)
                     )
                     .border(
-                        1.dp,
-                        if (isPick) BeeYellow else BeeBorder,
+                        if (isChosen) 2.dp else 1.dp,
+                        if (isChosen || isPick) BeeYellow else BeeBorder,
                         RoundedCornerShape(10.dp)
                     )
                     .semantics {
@@ -2111,7 +2255,7 @@ private fun DraftPanel(
 
         fun current(): Boolean = generation == state.draftGeneration
 
-        state.draftJob = state.draftScope.launch {
+        state.draftJob = state.appScope.launch {
             try {
                 suspend fun draftCall(notes: String): DraftSpec {
                     val reply = Api.chat(
@@ -2369,7 +2513,7 @@ private fun DraftPanel(
 
     fun sendIssue() {
         // App-level scope: tab/page switches must not kill the send.
-        state.draftScope.launch {
+        state.appScope.launch {
             val token = try {
                 store.getGithubToken()
             } catch (e: Exception) {

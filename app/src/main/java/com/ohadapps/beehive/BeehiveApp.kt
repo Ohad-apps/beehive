@@ -369,7 +369,7 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
             lineHeight = 15.sp
         )
         Spacer(Modifier.height(8.dp))
-        Text(text = "v0.3.1", color = palette.railMuted, fontSize = 11.sp)
+        Text(text = "v0.3.2", color = palette.railMuted, fontSize = 11.sp)
     }
 }
 

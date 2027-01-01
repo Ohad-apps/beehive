@@ -520,11 +520,58 @@ spec in the user's language, scope size, what is deferred to Later, then
 block with assumptions recorded and open_questions empty.
 """
 
+// -------------------------------------------------- conversation memory
+
+/**
+ * Deterministic rolling memory, written by app code (never by the
+ * model) so the bee cannot forget what it asked or what was decided,
+ * even after the 40-message history cap or a chat reopen.
+ */
+const val MEMORY_MAX_ENTRIES = 60
+const val MEMORY_MAX_CHARS = 6000
+
+fun capMemory(entries: List<String>): List<String> {
+    var out = entries.filter { it.isNotBlank() }.takeLast(MEMORY_MAX_ENTRIES)
+    while (out.isNotEmpty() &&
+        out.sumOf { it.length + 2 } > MEMORY_MAX_CHARS
+    ) {
+        out = out.drop(1)
+    }
+    return out
+}
+
+fun memoryAsked(questions: List<StructuredQuestion>): String =
+    "Bee asked: " + questions.joinToString(" | ") { q ->
+        q.question + " [" +
+            q.options.joinToString(", ") { it.label } + "]"
+    }
+
+fun memoryAnswer(
+    question: StructuredQuestion,
+    answer: String,
+    skipped: Boolean
+): String {
+    val rejected = question.options.map { it.label }
+        .filter { it != answer }
+    val base = if (skipped) {
+        "Q: ${question.question} -> skipped; bee pick used: $answer " +
+            "(assumption)"
+    } else {
+        "Q: ${question.question} -> $answer"
+    }
+    return if (rejected.isEmpty()) base
+    else base + " (rejected: " + rejected.joinToString(", ") + ")"
+}
+
+fun memoryOpen(question: StructuredQuestion): String =
+    "Still open (asked, not answered): ${question.question}"
+
 fun planningSystemPrompt(
     constitution: String,
     lessons: List<String>,
     plan: PlanState?,
-    projectContext: String
+    projectContext: String,
+    memory: List<String> = emptyList()
 ): String {
     // Hebrew few-shot example, written with escapes so the repo text
     // itself stays English-only; the runtime prompt contains the Hebrew.
@@ -547,6 +594,18 @@ fun planningSystemPrompt(
     }
     if (projectContext.isNotBlank()) {
         sb.append("\n\nPROJECT CONTEXT:\n").append(projectContext.trim())
+    }
+    if (memory.isNotEmpty()) {
+        sb.append(
+            "\n\nCONVERSATION MEMORY (deterministic record written by " +
+                "the app: what you asked, what the user answered or " +
+                "rejected, decisions and open items. Trust it over " +
+                "your own recollection; never re-ask a decided " +
+                "question):\n"
+        )
+        for (entry in capMemory(memory)) {
+            sb.append("- ").append(entry).append("\n")
+        }
     }
     if (plan != null && !plan.isEmpty()) {
         sb.append("\n\nCURRENT PLAN STATE (keep updating it):\n")
