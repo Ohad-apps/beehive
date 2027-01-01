@@ -8,7 +8,7 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 English only, everywhere: app, repo and agents.
 
 **Current version: 0.3.1** —
-[download beehive.apk from the latest release](https://github.com/Ohad-apps/beehive/releases)
+[download beehive.apk (apk-24)](https://github.com/Ohad-apps/beehive/releases/download/apk-24/beehive.apk)
 
 ## Screenshots
 
@@ -19,6 +19,10 @@ English only, everywhere: app, repo and agents.
 | Projects | Settings |
 | --- | --- |
 | ![Projects](docs/screenshots/03-projects.png) | ![Settings](docs/screenshots/04-settings.png) |
+
+| Draft stage clock | Draft error above the title |
+| --- | --- |
+| ![Draft stage](docs/screenshots/05-draft-stage.png) | ![Draft error](docs/screenshots/06-draft-error.png) |
 
 ## The hive
 
@@ -60,7 +64,7 @@ Pages, and comments the result on the issue.
   approval of the visible plan.
 - **Structured draft issue**: the bee returns a schema-validated spec
   (requirements with explicit never-rules and exact numbers,
-  Given/When/Then acceptance criteria, out-of-scope, assumptions), a
+  Given/When/Then acceptance criteria, out-of-scope, assumptions).
   The draft appears as soon as it is written, with a live stage clock
   (Writing draft / Critic checking / Auto-fixing), a Cancel button, and
   Format locally always available as an instant escape hatch; errors
@@ -109,8 +113,8 @@ Pages, and comments the result on the issue.
 
 ## Get the app
 
-Download **beehive.apk v0.3.1** from the
-[latest release](https://github.com/Ohad-apps/beehive/releases)
+Download **beehive.apk v0.3.1** directly:
+[apk-24/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-24/beehive.apk)
 (browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
