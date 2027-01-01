@@ -966,3 +966,52 @@ assert gates.defect_signature(
     gates.defect_signature(
         "acceptance[AC5]: sealed check failed (locator): x")
 print("sealed-key fairness fixtures passed")
+
+if have_playwright:
+    with tempfile.TemporaryDirectory() as td:
+        # Exact accessible names + state-dependent visibility:
+        # "5 min" must not match "15 min"/"25 min" (substring
+        # matching), Pause hidden until Start is assertNotVisible-
+        # valid, and Resume appearing later is found at its step.
+        preset_app = {
+            "index.html": ("<main><h1>Timer</h1>"
+                           "<button id='p5'>5 min</button>"
+                           "<button id='p15'>15 min</button>"
+                           "<button id='p25'>25 min</button>"
+                           "<button id='start'>Start</button>"
+                           "<button id='pause' style='display:none'>"
+                           "Pause</button>"
+                           "<div id='result'>Result: Ready</div>"
+                           "</main><script src='app.js'></script>"),
+            "style.css": "body{margin:0;font-family:sans-serif}",
+            "app.js": ("document.getElementById('start').onclick="
+                       "function(){document.getElementById('pause')"
+                       ".style.display='inline-block';"
+                       "document.getElementById('result')"
+                       ".textContent='Result: Running';};"
+                       "document.getElementById('p5').onclick="
+                       "function(){document.getElementById('result')"
+                       ".textContent='Result: 5 selected';};")}
+        probs = gates.browser_gates(
+            preset_app, td + "/p.jpg", genre="utility",
+            scenarios=[
+                {"id": "AC1", "criterion": "pause hidden at load",
+                 "steps": [
+                     {"action": "assertNotVisible", "role": "button",
+                      "name": "Pause"},
+                     {"action": "click", "role": "button",
+                      "name": "Start"},
+                     {"action": "assertVisible", "role": "button",
+                      "name": "Pause"}]},
+                {"id": "AC2", "criterion": "exact preset name",
+                 "steps": [
+                     {"action": "click", "role": "button",
+                      "name": "5 min"},
+                     {"action": "assertText",
+                      "text": "Result: 5 selected"}]},
+                {"id": "AC3", "criterion": "heading",
+                 "steps": [
+                     {"action": "assertVisible", "role": "heading",
+                      "name": "Timer"}]}])
+        assert probs == [], probs
+    print("exact-name + state-visibility scenario fixtures passed")
