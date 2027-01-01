@@ -1029,10 +1029,12 @@ if have_playwright:
                            "Length</button>"
                            "<label for='v'>Value to convert</label>"
                            "<input id='v' type='number' value='2'>"
+                           "<label for='from'>From unit</label>"
                            "<select id='from'><option value='m'>"
                            "Meters</option><option value='km'>"
                            "Kilometers</option></select>"
                            "<button id='swap'>Swap</button>"
+                           "<label for='to'>To unit</label>"
                            "<select id='to'><option value='km'>"
                            "Kilometers</option><option value='m'>"
                            "Meters</option></select>"
@@ -1070,3 +1072,45 @@ if have_playwright:
                       "name": "Converter"}]}])
         assert probs == [], probs
     print("selected-tab/swap/spinbutton fixtures passed")
+
+# select action: shared From/To options are unambiguous via combobox
+bad_opt, bad_probs = gates.validate_scenarios([
+    {"id": "AC1", "criterion": "x", "steps": [
+        {"action": "click", "role": "option", "name": "Meters"},
+        {"action": "assertText", "text": "Result"}]},
+    {"id": "AC2", "criterion": "y", "steps": [
+        {"action": "click", "role": "button", "name": "Go"},
+        {"action": "assertText", "text": "Result"}]},
+    {"id": "AC3", "criterion": "z", "steps": [
+        {"action": "click", "role": "button", "name": "Go"},
+        {"action": "assertText", "text": "Result"}]}])
+assert any("role" in p and "option" in p for p in bad_probs), bad_probs
+sel_sc = [{"id": "AC1", "criterion": "x", "steps": [
+    {"action": "select", "role": "combobox", "name": "From unit",
+     "option": "Meters"},
+    {"action": "assertText", "text": "Result"}]}]
+assert gates.scenario_plan_problems(
+    sel_sc, 'Select "From unit" with option "Meters", "Result".') == []
+assert gates.scenario_plan_problems(sel_sc, 'Select "From unit".')
+if have_playwright:
+    with tempfile.TemporaryDirectory() as td:
+        probs = gates.browser_gates(
+            swap_app, td + "/sel.jpg", genre="utility",
+            scenarios=[
+                {"id": "AC1", "criterion": "select shared option",
+                 "steps": [
+                     {"action": "select", "role": "combobox",
+                      "name": "From unit", "option": "Kilometers"},
+                     {"action": "click", "role": "button",
+                      "name": "Convert"},
+                     {"action": "assertText",
+                      "text": "Result: done"}]},
+                {"id": "AC2", "criterion": "swap",
+                 "steps": [{"action": "assertVisible",
+                            "role": "button", "name": "Swap"}]},
+                {"id": "AC3", "criterion": "heading",
+                 "steps": [{"action": "assertVisible",
+                            "role": "heading",
+                            "name": "Converter"}]}])
+        assert probs == [], probs
+    print("select-action fixtures passed")
