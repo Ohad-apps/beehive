@@ -475,6 +475,8 @@ CLICK_DIAG_JS = """(e) => {
   return {id: e.id || '', text: (e.innerText || e.value || '').trim().slice(0, 60),
           tag: e.tagName.toLowerCase(), disabled: !!e.disabled,
           aria_disabled: e.getAttribute('aria-disabled') || '',
+          aria_selected: e.getAttribute('aria-selected') || '',
+          aria_pressed: e.getAttribute('aria-pressed') || '',
           x: r.x, y: r.y, w: r.width, h: r.height,
           viewport_w: innerWidth, viewport_h: innerHeight,
           center_in_viewport: centerIn,
@@ -859,8 +861,11 @@ STATE_JS = """() => {
   try { state = window.__appState ?? null;
         if (typeof state === 'function') state = state();
         state = JSON.parse(JSON.stringify(state)); } catch (e) {}
+  const form = {};
+  document.querySelectorAll('input, select, textarea').forEach(
+    (e, i) => { form[e.id || e.name || i] = e.value; });
   return {state, text: document.body.innerText.slice(0, 3000),
-          url: location.href,
+          url: location.href, form,
           longTasks: (window.__beehiveLongTasks || []).length};
 }"""
 
@@ -1190,6 +1195,9 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                                 if (before["text"] == after["text"]
                                         and before["state"] == after["state"]
                                         and before["url"] == after["url"]
+                                        and before.get("form") == after.get("form")
+                                        and diag.get("aria_selected") != "true"
+                                        and diag.get("aria_pressed") != "true"
                                         and not diag.get("disabled")):
                                     problems.append(
                                         f"click[{label}]: button "
