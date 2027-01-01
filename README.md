@@ -7,7 +7,7 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 
 English only, everywhere: app, repo and agents.
 
-**Current version: 0.3.0** —
+**Current version: 0.3.1** —
 [download beehive.apk from the latest release](https://github.com/Ohad-apps/beehive/releases)
 
 ## Screenshots
@@ -61,9 +61,15 @@ Pages, and comments the result on the issue.
 - **Structured draft issue**: the bee returns a schema-validated spec
   (requirements with explicit never-rules and exact numbers,
   Given/When/Then acceptance criteria, out-of-scope, assumptions), a
-  critic pass checks it against the conversation with one auto-fix, and
-  mechanical validation (enums, repo name, English only, existing-repo
-  check) runs before sending. Type and destination are your chips; the
+  The draft appears as soon as it is written, with a live stage clock
+  (Writing draft / Critic checking / Auto-fixing), a Cancel button, and
+  Format locally always available as an instant escape hatch; errors
+  render above the title, never below the fold. A non-blocking critic
+  pass then checks it against the conversation (severe issues auto-fix
+  once, softer gaps wait for your Fix with bee tap), and mechanical
+  validation (enums, repo name, English only, existing-repo check) runs
+  before sending. The whole chain caps at 4 minutes with a visible
+  error, and switching tabs never kills a draft in progress. Type and destination are your chips; the
   model only suggests. Nothing is sent until you approve, and sending
   happens inside the app, no GitHub app needed.
 - **Result card in the chat** after sending: build status, critic
@@ -103,7 +109,7 @@ Pages, and comments the result on the issue.
 
 ## Get the app
 
-Download **beehive.apk v0.3.0** from the
+Download **beehive.apk v0.3.1** from the
 [latest release](https://github.com/Ohad-apps/beehive/releases)
 (browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
@@ -136,8 +142,9 @@ One more secret, set once in this repo under
    bee's question cards, or skip them and let it assume. Watch the
    **Live plan** panel fill in beside the chat and edit anything there.
 2. Tap **Draft issue**. The bee returns a structured spec with
-   acceptance criteria; a critique pass and mechanical validation run
-   before you see it. Check the type and destination chips, edit, then
+   acceptance criteria, shown immediately with a live stage clock while
+   the critic checks it in the background. Check the type and
+   destination chips, edit, then
    approve. The app opens a `[beehive]` issue here. Nothing is ever
    sent without your explicit approval.
 3. Watch the bees on the **Live** page, or stay in the chat: a result

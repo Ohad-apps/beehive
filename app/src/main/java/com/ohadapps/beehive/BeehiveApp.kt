@@ -247,6 +247,7 @@ fun BeehiveApp(
     store: SecureStore,
     local: LocalStore,
     demo: Boolean = false,
+    demoPanel: String? = null,
     requestedPage: Page? = null,
     requestSignal: Int = 0,
     newChatSignal: Int = 0
@@ -255,7 +256,14 @@ fun BeehiveApp(
     var themeMode by remember { mutableStateOf(local.getThemeMode()) }
     // Chat state lives here so switching pages does not lose the conversation.
     val chatState = remember {
-        ChatUiState().also { if (demo) seedDemoChat(it) }
+        ChatUiState().also {
+            when {
+                demoPanel == "draft" -> seedDemoDraft(it, withError = false)
+                demoPanel == "draft-error" ->
+                    seedDemoDraft(it, withError = true)
+                demo -> seedDemoChat(it)
+            }
+        }
     }
 
     // Notification tap / app shortcut navigation.

@@ -62,6 +62,14 @@ jobs:
             adb shell input tap 150 630
             sleep 4
             adb exec-out screencap -p > shots/04-settings.png
+            adb shell am force-stop com.ohadapps.beehive
+            adb shell am start -n com.ohadapps.beehive/.MainActivity --ez demo true --es demo_panel draft
+            sleep 8
+            adb exec-out screencap -p > shots/05-draft-stage.png
+            adb shell am force-stop com.ohadapps.beehive
+            adb shell am start -n com.ohadapps.beehive/.MainActivity --ez demo true --es demo_panel draft-error
+            sleep 8
+            adb exec-out screencap -p > shots/06-draft-error.png
             ls -la shots
 
       - name: Publish screenshots to release

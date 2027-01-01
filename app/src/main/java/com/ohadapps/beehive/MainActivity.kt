@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
         val local = LocalStore(this)
         // Emulator screenshots seed a demo chat via: --ez demo true
         val demo = intent?.getBooleanExtra("demo", false) ?: false
+        val demoPanel = intent?.getStringExtra("demo_panel")
         handleNavigationIntent(intent)
         // If a build watch was pending (app killed, reboot), re-arm it.
         BuildNotifications.resumeIfWatching(this)
@@ -32,6 +33,7 @@ class MainActivity : ComponentActivity() {
                 store = store,
                 local = local,
                 demo = demo,
+                demoPanel = demoPanel,
                 requestedPage = requestedPage,
                 requestSignal = requestSignal,
                 newChatSignal = newChatSignal

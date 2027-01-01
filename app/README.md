@@ -5,7 +5,7 @@ software factory. Yellow (#FFC400) on black / dark grey, English only,
 with a light theme that keeps the black rail and deepens the yellow to
 amber on warm off-white. The agents are called bees: Designer,
 Engineer, Programmer, Critic.
-Current version: **0.3.0** (versionCode 3), released as an `apk-*`
+Current version: **0.3.1** (versionCode 4), released as an `apk-*`
 asset on the [releases page](https://github.com/Ohad-apps/beehive/releases).
 
 ## Layout of this folder
@@ -80,7 +80,14 @@ configured and minification is disabled.
   bee answers in the user's language and the drafted issue is always
   English. Temperatures by stage: chat 0.8, draft 0.3, critique 0.1.
   429/5xx retry with backoff and a visible "waiting for quota" state;
-  the chat self-limits to 20 requests/minute.
+  the chat self-limits to 20 requests/minute. Drafting uses a smaller
+  budget (max_tokens 6144, reasoning 4096; critique low-effort, 2048),
+  one retry, a 4-minute chain cap, a live stage clock, Cancel, and
+  Format locally always enabled. The draft renders before the
+  non-blocking critique finishes; severe critic findings auto-fix
+  once, softer ones offer Fix with bee. Draft state and its coroutine
+  scope live at app level, so tab/page switches never kill it, and
+  errors render above the title with auto-scroll.
 - **Question cards** - the bee returns up to 5 structured questions in one
   call (fenced `beehive-questions` JSON, tolerant parser, plain-text
   fallback); the app renders them one at a time: 2-4 tappable options

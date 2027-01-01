@@ -22,8 +22,12 @@ data class ChatReply(
     val finishReason: String = ""
 )
 
-/** Thinking effort per stage: chat is light, draft/critique think fully. */
-enum class ThinkingMode { LOW, FULL, OFF }
+/**
+ * Thinking effort per stage: chat and critique are light, drafting
+ * thinks moderately (the live plan already holds the decisions, so
+ * drafting is mostly formatting), factory-grade work thinks fully.
+ */
+enum class ThinkingMode { LOW, DRAFT, FULL, OFF }
 
 data class CreatedIssue(val number: Int, val htmlUrl: String)
 
@@ -91,7 +95,9 @@ object Api {
     private const val CHAT_WINDOW_MS = 60_000L
     private val chatRequestTimes = ArrayDeque<Long>()
 
-    private suspend fun acquireChatSlot() {
+    private suspend fun acquireChatSlot(
+        onWaiting: ((String?) -> Unit)? = null
+    ) {
         while (true) {
             val waitMs = synchronized(chatRequestTimes) {
                 val now = System.currentTimeMillis()
@@ -107,8 +113,17 @@ object Api {
                     CHAT_WINDOW_MS - (now - chatRequestTimes.first()) + 10L
                 }
             }
-            if (waitMs <= 0L) return
-            delay(waitMs) // queued for the next minute, not dropped
+            if (waitMs <= 0L) {
+                onWaiting?.invoke(null)
+                return
+            }
+            // Queued for the next minute, never dropped, and the wait
+            // is reported so the UI never looks silently stuck.
+            onWaiting?.invoke(
+                "Queued for quota (20/min in app), " +
+                    "about ${(waitMs + 999) / 1000}s..."
+            )
+            delay(minOf(waitMs, 1_000L))
         }
     }
     private const val NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
@@ -134,6 +149,8 @@ object Api {
         responseSchema: JSONObject? = null,
         maxTokens: Int = 16384,
         allowContinuation: Boolean = false,
+        maxRetries: Int = 4,
+        readTimeoutMs: Int = 600_000,
         onWaiting: ((String?) -> Unit)? = null
     ): ChatReply {
         var history = messages
@@ -142,7 +159,8 @@ object Api {
         repeat(4) { part ->
             val reply = chatOnceWithRetry(
                 apiKey, history, temperature, thinking, model,
-                responseSchema, maxTokens, onWaiting
+                responseSchema, maxTokens, maxRetries, readTimeoutMs,
+                onWaiting
             )
             combined += reply.content
             if (!reply.reasoning.isNullOrBlank()) {
@@ -176,6 +194,8 @@ object Api {
         model: String,
         responseSchema: JSONObject?,
         maxTokens: Int,
+        maxRetries: Int,
+        readTimeoutMs: Int,
         onWaiting: ((String?) -> Unit)?
     ): ChatReply {
         var attempt = 0
@@ -183,14 +203,14 @@ object Api {
             try {
                 val reply = chatOnce(
                     apiKey, messages, temperature, thinking, model,
-                    responseSchema, maxTokens
+                    responseSchema, maxTokens, readTimeoutMs, onWaiting
                 )
                 onWaiting?.invoke(null)
                 return reply
             } catch (e: ApiException) {
                 attempt++
                 val retryable = e.code == 429 || e.code in 500..599
-                if (!retryable || attempt > 4) {
+                if (!retryable || attempt > maxRetries) {
                     onWaiting?.invoke(null)
                     throw e
                 }
@@ -217,6 +237,9 @@ object Api {
         ThinkingMode.LOW -> JSONObject()
             .put("enable_thinking", true)
             .put("low_effort", true)
+        ThinkingMode.DRAFT -> JSONObject()
+            .put("enable_thinking", true)
+            .put("reasoning_budget", 4096)
         ThinkingMode.FULL -> JSONObject()
             .put("enable_thinking", true)
             .put("reasoning_budget", 8192)
@@ -263,6 +286,23 @@ object Api {
         return body
     }
 
+    @Volatile
+    private var activeChatConnection: HttpURLConnection? = null
+
+    /**
+     * Disconnects the in-flight non-streaming completion, if any.
+     * Coroutine cancellation alone cannot interrupt a blocking socket
+     * read, so Cancel buttons call this too.
+     */
+    fun cancelActiveChat() {
+        try {
+            activeChatConnection?.disconnect()
+        } catch (ignored: Exception) {
+            // already closed
+        }
+        activeChatConnection = null
+    }
+
     private suspend fun chatOnce(
         apiKey: String,
         messages: List<ChatTurn>,
@@ -270,9 +310,12 @@ object Api {
         thinking: ThinkingMode,
         model: String,
         responseSchema: JSONObject?,
-        maxTokens: Int
+        maxTokens: Int,
+        readTimeoutMs: Int,
+        onWaiting: ((String?) -> Unit)?
     ): ChatReply = withContext(Dispatchers.IO) {
-        acquireChatSlot() // self-limit 20/min, queues instead of dropping
+        // Self-limit 20/min, queues instead of dropping, wait reported.
+        acquireChatSlot(onWaiting)
         val body = chatBody(
             messages, temperature, thinking, model,
             responseSchema, maxTokens, stream = false
@@ -286,7 +329,8 @@ object Api {
                 "Accept" to "application/json"
             ),
             body = body.toString(),
-            readTimeoutMs = 600_000
+            readTimeoutMs = readTimeoutMs,
+            trackActiveChat = true
         )
         val root = JSONObject(text)
         val choices = root.optJSONArray("choices")
@@ -901,11 +945,13 @@ object Api {
         url: String,
         headers: Map<String, String>,
         body: String?,
-        readTimeoutMs: Int
+        readTimeoutMs: Int,
+        trackActiveChat: Boolean = false
     ): String {
         var connection: HttpURLConnection? = null
         try {
             connection = URL(url).openConnection() as HttpURLConnection
+            if (trackActiveChat) activeChatConnection = connection
             connection.requestMethod = method
             connection.connectTimeout = 30_000
             connection.readTimeout = readTimeoutMs
@@ -930,9 +976,18 @@ object Api {
             return text
         } catch (e: ApiException) {
             throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw ApiException(
+                "NVIDIA did not answer within " +
+                    "${readTimeoutMs / 1000}s. Try again, or use " +
+                    "Format locally."
+            )
         } catch (e: IOException) {
             throw ApiException("Network error: ${e.message ?: e.javaClass.simpleName}")
         } finally {
+            if (trackActiveChat && activeChatConnection === connection) {
+                activeChatConnection = null
+            }
             connection?.disconnect()
         }
     }

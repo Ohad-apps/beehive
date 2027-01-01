@@ -75,9 +75,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -119,6 +123,17 @@ class ChatUiState {
     var draftError by mutableStateOf<String?>(null)
     var draftWarnings by mutableStateOf<List<String>>(emptyList())
     var critiqueNotes by mutableStateOf<List<String>>(emptyList())
+
+    // Draft generation runs in a scope owned by this state (which
+    // lives at app level), so switching the right-panel tab or the
+    // page never kills it silently.
+    val draftScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    var draftJob: Job? = null
+    var draftGeneration = 0
+    var draftStage by mutableStateOf<String?>(null)
+    var draftStartedMs by mutableLongStateOf(0L)
+    var critiqueBusy by mutableStateOf(false)
+    var pendingFixNotes by mutableStateOf<List<String>>(emptyList())
     var sentIssue by mutableStateOf<CreatedIssue?>(null)
     var sendingIssue by mutableStateOf(false)
 
@@ -230,6 +245,31 @@ fun seedDemoChat(state: ChatUiState) {
     state.draftType = "android-apk"
     state.draftDestination = "new"
     state.draftRepoName = "fih"
+}
+
+/**
+ * Demo draft panel for emulator screenshots
+ * (intent extra "demo_panel": "draft" or "draft-error").
+ */
+fun seedDemoDraft(state: ChatUiState, withError: Boolean) {
+    seedDemoChat(state)
+    state.rightPanel = "draft"
+    state.draftTitle = "[beehive] Fish Growth Game"
+    state.draftBody = "Type: android-apk\nDestination: new:fih\n\n" +
+        "Top-down fish survival: eat smaller fish, grow through " +
+        "12 size tiers, avoid bigger fish and jellyfish."
+    if (withError) {
+        state.critiqueNotes = listOf(
+            "Missing: high-score persistence is not stated."
+        )
+        state.pendingFixNotes = state.critiqueNotes
+        state.draftError = "Draft check: add acceptance criteria " +
+            "before sending, or press Fix with bee."
+    } else {
+        state.draftBusy = true
+        state.draftStage = "Writing draft"
+        state.draftStartedMs = System.currentTimeMillis() - 42_000L
+    }
 }
 
 @Composable
@@ -1476,6 +1516,21 @@ private fun QuestionCard(
 @Composable
 private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
     val plan = state.plan
+    val scrollState = rememberScrollState()
+    // Errors render near the top of the panel; if the user had
+    // scrolled down to the body, bring the error back into view.
+    LaunchedEffect(state.draftError) {
+        if (state.draftError != null) scrollState.animateScrollTo(0)
+    }
+    // Elapsed clock for the stage status line.
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.draftBusy, state.critiqueBusy) {
+        while (state.draftBusy || state.critiqueBusy) {
+            nowMs = System.currentTimeMillis()
+            delay(500L)
+        }
+    }
+
     Panel(
         modifier = Modifier
             .fillMaxWidth()
@@ -1484,7 +1539,7 @@ private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             Text(
                 "Live plan",
@@ -1965,6 +2020,9 @@ private fun FixTemplate(state: ChatUiState, onFixDraft: () -> Unit) {
 
 // ------------------------------------------------------------ draft panel
 
+/** Hard cap for the whole write + critique + auto-fix chain. */
+private const val DRAFT_CHAIN_CAP_MS = 240_000L
+
 @Composable
 private fun DraftPanel(
     store: SecureStore,
@@ -1973,7 +2031,6 @@ private fun DraftPanel(
     onOpenUrl: (String) -> Boolean,
     onSent: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     fun transcript(): String =
@@ -2015,7 +2072,19 @@ private fun DraftPanel(
         }
     }
 
-    fun generateWithBee() {
+    fun cancelDraft(message: String?) {
+        state.draftGeneration++
+        state.draftJob?.cancel()
+        state.draftJob = null
+        Api.cancelActiveChat()
+        state.draftBusy = false
+        state.critiqueBusy = false
+        state.draftStage = null
+        state.waitingText = null
+        if (message != null) state.draftError = message
+    }
+
+    fun generateWithBee(fixNotes: String = "") {
         if (state.messages.isEmpty()) {
             state.draftError = "Chat first, then draft the issue."
             return
@@ -2036,12 +2105,30 @@ private fun DraftPanel(
                 "or use Format locally."
             return
         }
+        // A fresh run supersedes any previous one; the generation
+        // guard keeps a cancelled run from writing back into the UI.
+        state.draftJob?.cancel()
+        Api.cancelActiveChat()
+        val generation = ++state.draftGeneration
+        val deadlineMs = System.currentTimeMillis() + DRAFT_CHAIN_CAP_MS
         state.draftBusy = true
+        state.critiqueBusy = false
         state.draftError = null
         state.critiqueNotes = emptyList()
-        scope.launch {
+        state.pendingFixNotes = emptyList()
+        state.draftStage =
+            if (fixNotes.isBlank()) "Writing draft" else "Auto-fixing"
+        state.draftStartedMs = System.currentTimeMillis()
+        state.waitingText = null
+
+        fun remainingMs(): Long =
+            deadlineMs - System.currentTimeMillis()
+
+        fun current(): Boolean = generation == state.draftGeneration
+
+        state.draftJob = state.draftScope.launch {
             try {
-                suspend fun draftCall(fixNotes: String): DraftSpec {
+                suspend fun draftCall(notes: String): DraftSpec {
                     val reply = Api.chat(
                         apiKey = apiKey,
                         messages = listOf(
@@ -2054,14 +2141,17 @@ private fun DraftPanel(
                                     type = state.draftType,
                                     destinationKind = state.draftDestination,
                                     destinationRepo = repo,
-                                    fixNotes = fixNotes
+                                    fixNotes = notes
                                 )
                             )
                         ),
                         temperature = 0.3,
-                        thinking = ThinkingMode.FULL,
+                        thinking = ThinkingMode.DRAFT,
                         responseSchema = draftSchema(),
+                        maxTokens = 6144,
                         allowContinuation = true,
+                        maxRetries = 1,
+                        readTimeoutMs = 180_000,
                         onWaiting = { state.waitingText = it }
                     )
                     val json = extractJsonObject(reply.content)
@@ -2112,8 +2202,11 @@ private fun DraftPanel(
                             )
                         ),
                         temperature = 0.1,
-                        thinking = ThinkingMode.FULL,
+                        thinking = ThinkingMode.LOW,
                         responseSchema = critiqueSchema(),
+                        maxTokens = 2048,
+                        maxRetries = 1,
+                        readTimeoutMs = 120_000,
                         onWaiting = { state.waitingText = it }
                     )
                     val json = extractJsonObject(reply.content)
@@ -2123,19 +2216,48 @@ private fun DraftPanel(
                         json.stringList("missing").map { "Missing: $it" }
                 }
 
-                var spec = draftCall("")
-                val notes = critiqueCall(spec)
-                if (notes.isNotEmpty()) {
-                    // One auto-fix retry max, notes stay visible.
-                    spec = draftCall(notes.joinToString("\n"))
-                    state.critiqueNotes =
-                        listOf("Critic found issues; draft auto-fixed once:") +
-                            notes
-                } else {
-                    state.critiqueNotes =
-                        listOf("Critic pass clean: nothing invented or missing.")
+                // Phase 1: write. The draft is shown the moment it
+                // exists; nothing after this point can hide it.
+                var spec = withTimeout(remainingMs().coerceAtLeast(1L)) {
+                    draftCall(fixNotes)
                 }
+                if (!current()) return@launch
                 applySpec(spec)
+                validateNow(null)
+                state.draftBusy = false
+
+                // Phase 2: critique, non-blocking. The draft above is
+                // already readable and sendable while this runs.
+                state.critiqueBusy = true
+                state.draftStage = "Critic checking"
+                val notes = try {
+                    withTimeout(remainingMs().coerceAtLeast(1L)) {
+                        critiqueCall(spec)
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    Api.cancelActiveChat()
+                    if (current()) {
+                        state.critiqueNotes = listOf(
+                            "Critic check timed out; the draft above " +
+                                "is unchecked. Send it, or generate again."
+                        )
+                    }
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (current()) {
+                        state.critiqueNotes = listOf(
+                            "Critic check failed (${e.message}); the " +
+                                "draft above is unchecked."
+                        )
+                    }
+                    return@launch
+                }
+                if (!current()) return@launch
+                state.critiqueBusy = false
+
+                // Repo-name validation refresh, best effort.
                 val token = try {
                     store.getGithubToken()
                 } catch (e: Exception) {
@@ -2145,14 +2267,66 @@ private fun DraftPanel(
                     ?: Api.fetchProjects()?.map { project ->
                         project.repo.substringAfterLast("/")
                     }
+                if (!current()) return@launch
                 validateNow(knownRepos)
+
+                if (notes.isEmpty()) {
+                    state.critiqueNotes =
+                        listOf("Critic pass clean: nothing invented or missing.")
+                    return@launch
+                }
+                // Severe = contradiction / unbuildable / invented.
+                // Those auto-fix once; softer gaps wait for the user.
+                val severe = notes.any {
+                    it.startsWith("Problem:") || it.startsWith("Invented:")
+                }
+                if (!severe || fixNotes.isNotBlank()) {
+                    state.critiqueNotes = notes
+                    state.pendingFixNotes = notes
+                    return@launch
+                }
+                state.critiqueNotes =
+                    listOf("Critic found severe issues; auto-fixing once:") +
+                        notes
+                state.draftBusy = true
+                state.draftStage = "Auto-fixing"
+                spec = withTimeout(remainingMs().coerceAtLeast(1L)) {
+                    draftCall(notes.joinToString("\n"))
+                }
+                if (!current()) return@launch
+                applySpec(spec)
+                validateNow(knownRepos)
+                state.pendingFixNotes = emptyList()
+            } catch (e: TimeoutCancellationException) {
+                Api.cancelActiveChat()
+                if (current()) {
+                    state.draftError =
+                        "Drafting hit the 4-minute cap and stopped. " +
+                            "Try again, or use Format locally to build " +
+                            "the issue from the live plan instantly."
+                }
             } catch (e: CancellationException) {
-                // ignore
+                // User pressed Cancel / Format locally: that path
+                // already put a visible message on screen.
+                if (current()) {
+                    state.draftError =
+                        "Draft cancelled. Your plan is untouched; " +
+                            "generate again or use Format locally."
+                }
             } catch (e: Exception) {
-                state.draftError = e.message ?: "Draft generation failed."
+                if (current()) {
+                    state.draftError =
+                        (e.message ?: "Draft generation failed.") +
+                            " You can also use Format locally."
+                }
             } finally {
-                state.draftBusy = false
-                state.waitingText = null
+                if (current()) {
+                    state.draftBusy = false
+                    state.critiqueBusy = false
+                    state.draftStage = null
+                    state.waitingText = null
+                    state.draftJob = null
+                }
             }
         }
     }
@@ -2169,7 +2343,17 @@ private fun DraftPanel(
             state.draftError = "Enter a valid destination repo name first."
             return
         }
+        // Escape hatch: stop any bee draft so it cannot overwrite
+        // the local draft a minute later.
+        val wasBusy = state.draftBusy || state.critiqueBusy
+        cancelDraft(null)
         state.draftError = null
+        state.pendingFixNotes = emptyList()
+        state.critiqueNotes = if (wasBusy) {
+            listOf("Bee draft cancelled; formatted locally from the plan.")
+        } else {
+            emptyList()
+        }
         applySpec(
             DraftSpec(
                 title = plan.name.ifBlank { repo },
@@ -2192,7 +2376,8 @@ private fun DraftPanel(
     }
 
     fun sendIssue() {
-        scope.launch {
+        // App-level scope: tab/page switches must not kill the send.
+        state.draftScope.launch {
             val token = try {
                 store.getGithubToken()
             } catch (e: Exception) {
@@ -2241,7 +2426,9 @@ private fun DraftPanel(
                 )
                 onSent()
             } catch (e: CancellationException) {
-                // ignore
+                state.draftError =
+                    "Sending was cancelled before it finished. " +
+                        "Check GitHub before sending again."
             } catch (e: Exception) {
                 state.draftError = e.message ?: "Sending the issue failed."
             } finally {
@@ -2325,39 +2512,94 @@ private fun DraftPanel(
 
             Row {
                 BeeButton(
-                    text = if (state.draftBusy) {
-                        "Drafting..."
-                    } else {
-                        "Generate with bee"
+                    text = when {
+                        state.draftBusy -> "Drafting..."
+                        state.critiqueBusy -> "Checking..."
+                        else -> "Generate with bee"
                     },
-                    enabled = !state.draftBusy
+                    enabled = !state.draftBusy && !state.critiqueBusy
                 ) { generateWithBee() }
                 Spacer(Modifier.width(8.dp))
-                GhostButton(
-                    text = "Format locally",
-                    enabled = !state.draftBusy
-                ) { formatLocally() }
+                // Always enabled: the instant escape hatch, even
+                // while the bee is mid-draft.
+                GhostButton(text = "Format locally") { formatLocally() }
+                if (state.draftBusy || state.critiqueBusy) {
+                    Spacer(Modifier.width(8.dp))
+                    GhostButton(text = "Cancel", textColor = BeeRed) {
+                        cancelDraft(
+                            "Draft cancelled. Your plan is untouched; " +
+                                "generate again or use Format locally."
+                        )
+                    }
+                }
             }
-            if (state.draftBusy) {
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+
+            // Live stage status with elapsed clock, directly under
+            // the buttons so progress is never a silent wait.
+            if (state.draftBusy || state.critiqueBusy) {
+                val elapsedSec = ((nowMs - state.draftStartedMs) / 1000L)
+                    .coerceAtLeast(0L)
+                val clock = "%d:%02d".format(
+                    Locale.US, elapsedSec / 60, elapsedSec % 60
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BeePanelAlt, RoundedCornerShape(10.dp))
+                        .border(1.dp, BeeBorder, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
                     CircularProgressIndicator(
                         color = BeeYellow,
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        state.waitingText
-                            ?: "Planning bee writes, critic checks...",
-                        color = BeeMuted,
-                        fontSize = 14.sp
-                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "${state.draftStage ?: "Working"}... " +
+                                clock,
+                            color = BeeText,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = state.waitingText ?: if (
+                                state.critiqueBusy
+                            ) {
+                                "Draft is ready below; critic notes " +
+                                    "land here when done."
+                            } else {
+                                "Usually under a minute. Cancel or " +
+                                    "Format locally any time."
+                            },
+                            color = BeeMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+            }
+
+            // Error first, above Title: a failure must never hide
+            // below the fold again.
+            state.draftError?.let { message ->
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(BeePanelAlt, RoundedCornerShape(10.dp))
+                        .border(1.dp, BeeRed, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    ErrorText(message)
                 }
             }
 
             if (state.critiqueNotes.isNotEmpty()) {
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 Panel(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         "Critic check",
@@ -2373,6 +2615,16 @@ private fun DraftPanel(
                             fontSize = 13.sp,
                             lineHeight = 18.sp
                         )
+                    }
+                    if (state.pendingFixNotes.isNotEmpty() &&
+                        !state.draftBusy && !state.critiqueBusy
+                    ) {
+                        Spacer(Modifier.height(10.dp))
+                        GhostButton(text = "Fix with bee") {
+                            generateWithBee(
+                                state.pendingFixNotes.joinToString("\n")
+                            )
+                        }
                     }
                 }
             }
@@ -2413,11 +2665,6 @@ private fun DraftPanel(
                 modifier = Modifier.fillMaxWidth(),
                 colors = beeTextFieldColors()
             )
-
-            state.draftError?.let { message ->
-                Spacer(Modifier.height(12.dp))
-                ErrorText(message)
-            }
 
             state.sentIssue?.let { issue ->
                 Spacer(Modifier.height(12.dp))
