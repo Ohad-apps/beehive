@@ -944,7 +944,7 @@ fair = [{"id": "AC1", "criterion": "x", "steps": [
     {"action": "click", "role": "button", "name": "15 min"},
     {"action": "assertText", "text": "Running"}]}]
 assert gates.scenario_plan_problems(
-    fair, 'Preset button "15 min" and status text.') == []
+    fair, 'Preset button "15 min" and status "Running".') == []
 unfair = [{"id": "AC1", "criterion": "x", "steps": [
     {"action": "click", "role": "button", "name": "15 min"},
     {"action": "assertText", "text": "Running"}]}]
