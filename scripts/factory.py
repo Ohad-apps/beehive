@@ -371,6 +371,13 @@ the plan prose as required exact text (e.g. button "15 min",
 heading "Focus Timer", status "Ready"). The programmer builds to
 the plan prose, so a scenario target the plan never names is an
 unfair, unfixable test and will be rejected back to you.
+REACHABILITY: every assertState bound must be reachable from the
+initial state given your own steps and waits. Example faults:
+starting a 25-minute timer and asserting timer < 900 after 2
+seconds; asserting a finished state without setting a short
+duration and waiting long enough. Prefer asserting direction and
+state transitions (timer decreased, screen changed) over exact
+end values that need long waits.
 ```beehive-scenarios
 [{"id":"AC1","criterion":"Given/When/Then text","steps":[{"action":"click","role":"button","name":"Start"},{"action":"wait","ms":1000},{"action":"assertState","path":"score","gt":0}]}]
 ```
@@ -823,12 +830,16 @@ def main_inner():
         seen_defects = {}  # signature -> rounds presented (anti-loop)
         identical_rounds = 0
         previous_problems = None
-        for repair_round in range(12):
+        # Web repair gains concentrate in early rounds and each
+        # round is minutes of model time; APK compile repair
+        # keeps the larger budget (new compiler errors per round).
+        max_rounds = 12 if typ == "android-apk" else 6
+        for repair_round in range(max_rounds):
             if not problems:
                 break
             status["repair_rounds"] = repair_round + 1
             save_status()
-            log(f"critic bee: defects found, focused repair round {repair_round + 1}/12:")
+            log(f"critic bee: defects found, focused repair round {repair_round + 1}/{max_rounds}:")
             for p in problems: log("  -", p)
             escalation = escalation_feedback(problems, seen_defects)
             if escalation:
