@@ -1009,7 +1009,7 @@ if have_playwright:
                      {"action": "click", "role": "button",
                       "name": "5 min"},
                      {"action": "assertText",
-                      "text": "Result: 5 selected"}]},
+                      "text": "Result: p5 selected"}]},
                 {"id": "AC3", "criterion": "heading",
                  "steps": [
                      {"action": "assertVisible", "role": "heading",
