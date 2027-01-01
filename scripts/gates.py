@@ -29,12 +29,20 @@ def static_gates(files):
     html, js = files.get("index.html", ""), files.get("app.js", "")
     if not html.strip(): problems.append("index.html is empty")
     if not js.strip(): problems.append("app.js is empty")
-    ids = re.findall(r'id\s*=\s*"([^"]+)"', html)
+    ids = re.findall(r'''id\s*=\s*["']([^"']+)["']''', html)
     dups = sorted({i for i in ids if ids.count(i) > 1})
     if dups: problems.append(f"duplicate element ids: {dups}")
     defined = set(re.findall(r'function\s+([A-Za-z_$][\w$]*)\s*\(', js))
     defined |= set(re.findall(r'(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=', js))
     defined |= set(re.findall(r'([A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s*)?(?:function|\()', js))
+    defined |= set(re.findall(r'class\s+([A-Za-z_$][\w$]*)', js))
+    defined |= set(re.findall(r'(?:window|globalThis)\.([A-Za-z_$][\w$]*)\s*=', js))
+    defined |= set(re.findall(r'catch\s*\(\s*([A-Za-z_$][\w$]*)', js))
+    for _m in re.finditer(r'(?:const|let|var)\s*\{([^}]+)\}\s*=', js):
+        for _part in _m.group(1).split(','):
+            _name = _part.split(':')[-1].split('=')[0].strip()
+            if re.fullmatch(r'[A-Za-z_$][\w$]*', _name):
+                defined.add(_name)
     params = set()
     for m in re.finditer(r'function\s*\w*\s*\(([^)]*)\)', js):
         params |= {p.strip().split("=")[0].strip() for p in m.group(1).split(",") if p.strip()}
@@ -46,13 +54,17 @@ def static_gates(files):
     called = set()
     for m in re.finditer(r'(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(', clean):
         called.add(m.group(1))
-    handlers = set(re.findall(r'on\w+\s*=\s*"([A-Za-z_$][\w$]*)\s*\(', html))
+    handlers = set(re.findall(r'''on\w+\s*=\s*["']([A-Za-z_$][\w$]*)\s*\(''', html))
     undefined = sorted(c for c in (called | handlers)
                        if c not in defined and c not in BUILTINS and c not in KEYWORDS and c not in params)
     if undefined: problems.append(f"undefined functions called: {undefined}")
     with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
         f.write(js); tmp = f.name
-    r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True)
+    try:
+        r = subprocess.run(["node", "--check", tmp], capture_output=True, text=True)
+    except FileNotFoundError:
+        return problems + ["qa-infra: node not installed in build job; "
+                           "syntax gate did not run"]
     if r.returncode != 0:
         problems.append("app.js syntax error: " + (r.stderr or r.stdout)[:400])
     return problems
@@ -301,13 +313,42 @@ JUDGE_CHECKLISTS = {
                 "overlapping controls."),
 }
 
+def parse_judge_verdict(text):
+    """Strict verdict parsing: only a first non-empty line that is
+    exactly PASS or FAIL (optionally followed by ':' or '-' and a
+    short note) counts as judged. Empty, malformed, hedged or
+    prose-first replies are UNJUDGED, never a silent pass."""
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        m = re.fullmatch(r"(PASS|FAIL)(?:\s*[:\-]\s*.*)?", line, re.I)
+        return m.group(1).lower() if m else "unjudged"
+    return "unjudged"
+
+def judge_http_category(code):
+    """Failure taxonomy for judge HTTP errors: 429/5xx are transient
+    (retry once, then publish marked UNJUDGED); auth/client errors
+    are fatal config failures and must never become an unjudged
+    publish that hides a broken key."""
+    if code in (408, 425, 429) or (isinstance(code, int) and code >= 500):
+        return "transient"
+    return "fatal"
+
 def judge_prompt(genre, design, issue=""):
-    return ("You are the critic bee. Judge this app screenshot against "
-            "the design spec and the genre checklist. Reply PASS or "
-            "FAIL on the first line, then list concrete defects "
-            "(overlap, clipping, blank/empty areas, hierarchy, "
-            "unreadable text, missing checklist items), each with the "
-            "layout move that fixes it.\n"
+    return ("You are the critic bee, and you are disagreeable by "
+            "design. Assume this build is broken and hunt for the "
+            "failure: a pass you cannot prove from the screenshot is "
+            "a FAIL. Do not give the benefit of the doubt, do not "
+            "praise effort, and do not invent defects you cannot "
+            "see. Judge this initial-screen screenshot (before any "
+            "clicks) against the design spec and the genre "
+            "checklist. Reply with exactly PASS or FAIL alone on "
+            "the first line, then list concrete defects (overlap, "
+            "clipping, blank/empty areas, hierarchy, unreadable "
+            "text, missing checklist items), each with the layout "
+            "move that fixes it. If you are unsure whether a "
+            "checklist item is present, it is missing: FAIL.\n"
             + JUDGE_CHECKLISTS.get(genre, JUDGE_CHECKLISTS["utility"])
             + "\nProduct request:\n" + (issue or "")[:2000]
             + "\nDesign spec:\n" + (design or "")[:6000])
@@ -621,6 +662,98 @@ def progress_changed(before_state, after_state, before_text, after_text):
         return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", t or "")]
     return hud_numbers(before_text) != hud_numbers(after_text)
 
+SCENARIO_ACTIONS = {"click", "fill", "press", "wait", "assertText",
+                    "assertVisible", "assertNotVisible", "assertState"}
+
+def validate_scenarios(data):
+    """Schema-check a sealed acceptance list. Returns
+    (scenarios, problems); problems name the schema fault only."""
+    problems, scenarios = [], []
+    if not isinstance(data, list) or not data:
+        return [], ["scenario: acceptance list is missing or empty. "
+                    "Fix: engineer must emit 3-8 scenarios, each "
+                    "{id, criterion, steps}."]
+    for i, sc in enumerate(data):
+        if not isinstance(sc, dict) or not isinstance(sc.get("steps"), list) \
+                or not sc["steps"]:
+            problems.append(f"scenario[{i}]: missing steps list. Fix: "
+                            f"each scenario needs id, criterion, steps.")
+            continue
+        bad = [st for st in sc["steps"]
+               if not isinstance(st, dict)
+               or st.get("action") not in SCENARIO_ACTIONS]
+        if bad:
+            problems.append(
+                f"scenario[{sc.get('id', i)}]: unknown step action(s) "
+                f"{[b.get('action') for b in bad]}. Fix: use only "
+                f"{sorted(SCENARIO_ACTIONS)}.")
+            continue
+        scenarios.append(sc)
+    return scenarios[:12], problems
+
+def extract_scenarios(plan_text):
+    """Split the engineer plan into (public_plan, scenarios,
+    problems). The beehive-scenarios block is the sealed acceptance
+    key: it is removed from the plan the programmer reads and kept
+    only for the critic. A missing block is a named problem, never
+    a silent skip."""
+    m = re.search(r"```beehive-scenarios\s*(\[.*?\])\s*```",
+                  plan_text or "", re.S)
+    if not m:
+        return (plan_text or ""), [], [
+            "scenario: engineer plan has no beehive-scenarios block. "
+            "Fix: engineer must end the plan with one fenced "
+            "beehive-scenarios JSON array of acceptance scenarios."]
+    public = ((plan_text[:m.start()] + plan_text[m.end():]).strip()
+              + "\n\nAcceptance scenarios are sealed with the "
+                "critic bee and are not shown to the programmer. "
+                "Build the full behavior described above; the "
+                "critic will exercise it.\n")
+    try:
+        data = json.loads(m.group(1))
+    except Exception as e:
+        return public, [], [f"scenario: beehive-scenarios block is "
+                            f"not valid JSON ({e}). Fix: engineer "
+                            f"must emit a JSON array of "
+                            f"{{id, criterion, steps}} objects."]
+    scenarios, problems = validate_scenarios(data)
+    return public, scenarios, problems
+
+def sanitize_scenario_problem(problem):
+    """Repair feedback for a sealed acceptance failure: criterion id
+    and failure kind only. Step sequence, target names, expected
+    values and criterion text stay sealed, so the programmer fixes
+    the behavior instead of gaming the test."""
+    m = re.search(r"scenario\[([^\]]+)\]", problem or "")
+    sid = m.group(1) if m else "?"
+    km = re.search(r"kind=([a-z-]+)", problem or "")
+    kind = km.group(1) if km else "behavior"
+    guidance = {
+        "locator": "a control the acceptance checks look for does "
+                   "not exist exactly once with a clear accessible "
+                   "name; give every planned control a unique, "
+                   "visible label",
+        "click": "a planned interaction could not be performed; "
+                 "make the primary controls visible, enabled and "
+                 "clickable in the initial state",
+        "fill": "a planned input could not be filled; make inputs "
+                "visible, enabled and labelled",
+        "text": "expected visible text/state feedback was missing "
+                "after an interaction; show clear result/status "
+                "text for every action",
+        "visibility": "an element that should appear or disappear "
+                      "did not; check show/hide state transitions",
+        "state": "window.__appState did not reach the expected "
+                 "state; keep __appState accurate and updated on "
+                 "every state change",
+    }.get(kind, "the exercised behavior did not match the plan; "
+                "re-check the full flow end to end")
+    return (f"acceptance[{sid}]: sealed acceptance check failed "
+            f"({kind}): {guidance}. The exact steps and expected "
+            f"values are sealed with the critic; fix the underlying "
+            f"behavior described in the plan, do not special-case "
+            f"the test.")
+
 def parse_scenarios(plan_text):
     """Engineer bee writes acceptance scenarios as one fenced
     ```beehive-scenarios JSON block: [{id, criterion, steps:[...]}].
@@ -636,26 +769,7 @@ def parse_scenarios(plan_text):
         return [], [f"scenario: beehive-scenarios block is not valid "
                     f"JSON ({e}). Fix: engineer must emit a JSON array "
                     f"of {{id, criterion, steps}} objects."]
-    problems, scenarios = [], []
-    actions = {"click", "fill", "press", "wait", "assertText",
-               "assertVisible", "assertNotVisible", "assertState"}
-    for i, sc in enumerate(data if isinstance(data, list) else []):
-        if not isinstance(sc, dict) or not isinstance(sc.get("steps"), list):
-            problems.append(f"scenario[{i}]: missing steps list. Fix: "
-                            f"each scenario needs id, criterion, steps.")
-            continue
-        bad = [st for st in sc["steps"]
-               if not isinstance(st, dict)
-               or st.get("action") not in actions]
-        if bad:
-            problems.append(
-                f"scenario[{sc.get('id', i)}]: unknown step action(s) "
-                f"{[b.get('action') for b in bad]}. Fix: use only "
-                f"{sorted(actions)}.")
-            continue
-        scenarios.append(sc)
-    return scenarios[:12], problems
-
+    return validate_scenarios(data)
 STATE_JS = """() => {
   let state = null;
   try { state = window.__appState ?? null;
@@ -690,7 +804,14 @@ def _run_scenarios(page, scenarios, url):
     for sc in scenarios:
         sid = sc.get("id", "?")
         crit = (sc.get("criterion") or "")[:160]
-        page.goto(url, wait_until="networkidle", timeout=30000)
+        try:
+            page.goto(url, wait_until="load", timeout=30000)
+        except Exception as e:
+            problems.append(
+                f"scenario[{sid}]: FAILED kind=behavior "
+                f"({str(e)[:220]}). Criterion: {crit}. Fix: the "
+                f"page must load cleanly for acceptance checks.")
+            continue
         page.wait_for_timeout(400)
         invalid = []
         for st in sc["steps"]:
@@ -707,13 +828,16 @@ def _run_scenarios(page, scenarios, url):
                         f"resolves to {loc.count()} elements (need 1)")
         if invalid:
             problems.append(
-                f"scenario[{sid}]: invalid locator(s) rejected "
-                f"pre-run: {'; '.join(invalid)}. Criterion: {crit}. "
+                f"scenario[{sid}]: FAILED kind=locator invalid "
+                f"locator(s) rejected pre-run: "
+                f"{'; '.join(invalid)}. Criterion: {crit}. "
                 f"Fix: the named control must exist exactly once with "
                 f"that accessible name/text in the built app.")
             continue
+        current = {}
         try:
             for st in sc["steps"]:
+                current = st
                 act = st["action"]
                 if act == "click":
                     _locator(page, st).click(timeout=3000)
@@ -748,13 +872,28 @@ def _run_scenarios(page, scenarios, url):
                     if "gt" in st:
                         assert float(val) > float(st["gt"]), \
                             f"__appState.{st.get('path')}={val!r} not > {st['gt']}"
+                    if "gte" in st:
+                        assert float(val) >= float(st["gte"]), \
+                            f"__appState.{st.get('path')}={val!r} not >= {st['gte']}"
+                    if "lt" in st:
+                        assert float(val) < float(st["lt"]), \
+                            f"__appState.{st.get('path')}={val!r} not < {st['lt']}"
+                    if "lte" in st:
+                        assert float(val) <= float(st["lte"]), \
+                            f"__appState.{st.get('path')}={val!r} not <= {st['lte']}"
                 page.wait_for_timeout(150)
         except Exception as e:
+            kind = {"click": "click", "fill": "fill",
+                    "press": "click", "assertText": "text",
+                    "assertVisible": "visibility",
+                    "assertNotVisible": "visibility",
+                    "assertState": "state"}.get(
+                        current.get("action"), "behavior")
             problems.append(
-                f"scenario[{sid}]: FAILED ({str(e)[:220]}). "
-                f"Criterion: {crit}. Fix: make this acceptance "
-                f"criterion actually pass in the app behavior, not "
-                f"only in the plan text.")
+                f"scenario[{sid}]: FAILED kind={kind} "
+                f"({str(e)[:220]}). Criterion: {crit}. Fix: make "
+                f"this acceptance criterion actually pass in the "
+                f"app behavior, not only in the plan text.")
     return problems
 
 def _life_simulation(page, url, genre, warnings):
@@ -762,7 +901,7 @@ def _life_simulation(page, url, genre, warnings):
     Games must not be over within 2s and progress must advance;
     timers/utilities must expose state or visibly change."""
     problems = []
-    page.goto(url, wait_until="networkidle", timeout=30000)
+    page.goto(url, wait_until="load", timeout=30000)
     page.wait_for_timeout(150)
     start = page.evaluate(STATE_JS)
     shot0 = page.screenshot(type="png")
@@ -844,18 +983,50 @@ def _life_simulation(page, url, genre, warnings):
         page.wait_for_timeout(120)
     return problems, clicked_primary
 
+def is_external_console_noise(text, location_url=""):
+    """Console errors caused by an external API/network failure are
+    already reported as network warnings; counting them again as
+    runtime defects punishes apps for an outage they handled. Local
+    errors and real script errors still fail."""
+    t = (text or "").lower()
+    loc = (location_url or "").lower()
+    external = bool(loc) and "127.0.0.1" not in loc \
+        and "localhost" not in loc
+    resource_noise = any(k in t for k in (
+        "failed to load resource", "net::err", "cors policy",
+        "blocked by cors", "err_failed", "err_name_not_resolved",
+        "err_connection", "err_internet_disconnected"))
+    return resource_noise and (external or "http" in t)
+
 def browser_gates(files, shot_path, genre="utility", warnings=None,
-                  plan_text=""):
+                  plan_text="", scenarios=None):
     """Universal Playwright QA. Layer 1 invariants (console/page
     errors, NaN/undefined/Infinity text, zero interactions = fail,
     every visible enabled button responds, frozen screen), layer 2
-    life simulation, layer 3 spec scenarios from the engineer plan,
+    life simulation, layer 3 sealed acceptance scenarios,
     layers 4-6 as warnings. Layout gates at phone + tablet, tablet
-    screenshot for the judge, trace+video saved beside the
+    initial-screen screenshot for the judge, trace+video beside the
     screenshot on failure. Non-defect warnings go to `warnings`."""
     problems, errors = [], []
     interactions = 0
+    disabled_buttons = []
     network_failures = []
+    def on_console(m):
+        if m.type != "error":
+            return
+        loc = ""
+        try:
+            loc = (m.location or {}).get("url", "")
+        except Exception:
+            pass
+        if is_external_console_noise(m.text, loc):
+            if warnings is not None:
+                warnings.append(
+                    "console: external resource error during QA "
+                    "(visible, not a runtime defect): "
+                    + m.text[:200])
+            return
+        errors.append(m.text[:300])
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
             (Path(d) / name).write_text(content)
@@ -877,14 +1048,14 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                     page.set_viewport_size({"width": vw, "height": vh})
                     page.add_init_script(INIT_JS)
                     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
-                    page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
+                    page.on("console", on_console)
                     page.on("requestfailed", lambda r: network_failures.append(
                         f"{r.url[:110]} ({r.failure})"))
                     page.on("response", lambda r: network_failures.append(
                         f"{r.url[:110]} HTTP {r.status}")
                         if r.status >= 400 else None)
                     page.goto(f"http://127.0.0.1:{srv.server_port}/index.html",
-                              wait_until="networkidle", timeout=30000)
+                              wait_until="load", timeout=30000)
                     page.wait_for_timeout(800)
                     layout = page.evaluate(LAYOUT_JS)
                     problems += _layout_problems(layout, vw, vh, label, genre)
@@ -895,12 +1066,34 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                             f"on page. Fix: guard the value before "
                             f"rendering it.")
                     if vname == "tablet":
+                        # Judge screenshot: the INITIAL screen, before
+                        # the click gate mutates state. A post-click
+                        # screenshot can hide a broken first screen
+                        # (or show a game-over screen as the design).
+                        page.screenshot(path=str(shot_path),
+                                        type="jpeg", quality=70)
                         for b in page.query_selector_all("button")[:12]:
                             diag = None
                             try:
                                 if not b.is_visible():
                                     continue
                                 diag = b.evaluate(CLICK_DIAG_JS)
+                                if diag.get("disabled") or \
+                                        diag.get("aria_disabled") == "true":
+                                    # A disabled control on load is
+                                    # often legitimate (form not yet
+                                    # valid). Skip it; only a page
+                                    # with NO enabled interaction
+                                    # fails, via zero-interactions.
+                                    disabled_buttons.append(
+                                        button_label(diag))
+                                    if warnings is not None:
+                                        warnings.append(
+                                            f"click[{label}]: button "
+                                            f"{button_label(diag)} is "
+                                            f"disabled on load; skipped "
+                                            f"(not a defect by itself).")
+                                    continue
                                 before = page.evaluate(STATE_JS)
                                 b.click(timeout=1500)
                                 interactions += 1
@@ -958,7 +1151,13 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                                             diag, e, label, force_err=fe))
                                         continue
                                 problems.append(click_defect(diag, e, label))
-                        page.screenshot(path=str(shot_path), type="jpeg", quality=70)
+                        after_shot = str(shot_path).rsplit(".", 1)[0] \
+                            + "-after-clicks.jpg"
+                        try:
+                            page.screenshot(path=after_shot,
+                                            type="jpeg", quality=70)
+                        except Exception:
+                            pass  # evidence only; judge uses initial
                     else:
                         phone_shot = str(shot_path).rsplit(".", 1)[0] + "-phone.jpg"
                         page.screenshot(path=phone_shot, type="jpeg", quality=70)
@@ -968,16 +1167,33 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                 page.set_viewport_size({"width": 1280, "height": 800})
                 page.add_init_script(INIT_JS)
                 page.on("pageerror", lambda e: errors.append(str(e)[:300]))
-                page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
+                page.on("console", on_console)
                 url = f"http://127.0.0.1:{srv.server_port}/index.html"
-                life_problems, clicked_primary = _life_simulation(
-                    page, url, genre, warnings)
+                try:
+                    life_problems, clicked_primary = _life_simulation(
+                        page, url, genre, warnings)
+                except Exception as e:
+                    life_problems, clicked_primary = [
+                        f"qa-infra: life simulation failed "
+                        f"({type(e).__name__}: {str(e)[:220]}); "
+                        f"mechanical gates did not complete"], False
                 problems += life_problems
                 interactions += int(clicked_primary)
-                scenarios, scenario_problems = parse_scenarios(plan_text)
+                if scenarios is None:
+                    scenarios, scenario_problems = \
+                        parse_scenarios(plan_text)
+                else:
+                    scenario_problems = []
                 problems += scenario_problems
                 if scenarios:
-                    problems += _run_scenarios(page, scenarios, url)
+                    try:
+                        problems += _run_scenarios(page, scenarios, url)
+                    except Exception as e:
+                        problems.append(
+                            f"qa-infra: acceptance scenario runner "
+                            f"failed ({type(e).__name__}: "
+                            f"{str(e)[:220]}); mechanical gates "
+                            f"did not complete")
                     interactions += sum(
                         1 for sc in scenarios for st in sc["steps"]
                         if st["action"] in ("click", "fill", "press"))
@@ -991,13 +1207,17 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                     problems.append(
                         "click[tablet 1280x800]: zero interactions "
                         "were performed -- no visible enabled button "
-                        "could be clicked and no primary action "
+                        + (f"(disabled on load: "
+                           f"{', '.join(disabled_buttons[:6])}) "
+                           if disabled_buttons else "")
+                        + "could be clicked and no primary action "
                         "exists. This is a failure, not a pass. Fix: "
                         "show a visible, enabled primary control "
                         "(Start/Play/Submit) on load; do not hide "
                         "every control in overlays that never open.")
                 local_failures = [f for f in network_failures
-                                  if "127.0.0.1" in f]
+                                  if "127.0.0.1" in f
+                                  and "favicon.ico" not in f]
                 external_failures = [f for f in network_failures
                                      if "127.0.0.1" not in f]
                 if local_failures:
@@ -1024,7 +1244,14 @@ def browser_gates(files, shot_path, genre="utility", warnings=None,
                 context.close()
                 browser.close()
         except ImportError:
-            problems.append("playwright not installed in build job")
+            problems.append("qa-infra: playwright not installed in "
+                            "build job; mechanical gates did not run")
+        except Exception as e:
+            problems.append(
+                f"qa-infra: browser QA infrastructure failed "
+                f"({type(e).__name__}: {str(e)[:300] or 'no detail'}); "
+                f"mechanical gates did not complete, so this build "
+                f"cannot publish judged or unjudged")
         finally:
             srv.shutdown()
     if errors:
