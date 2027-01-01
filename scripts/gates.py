@@ -617,7 +617,13 @@ def defect_signature(problem):
     text = str(problem)
     for marker in (" Diagnosis:", " Playwright call log", "\nForce click"):
         text = text.split(marker)[0]
+    # Keep the acceptance/scenario id: stripping its digits made
+    # AC1/AC5/AC6/AC8 one signature, so the anti-loop counter
+    # claimed "same defect 30 rounds" after 8 rounds.
+    idm = re.match(r"\s*((?:acceptance|scenario)\[[^\]]+\])", text)
+    prefix = idm.group(1).lower() + " " if idm else ""
     text = re.sub(r"\d+(?:\.\d+)?", "#", text.lower())
+    text = prefix + text
     return re.sub(r"\s+", " ", text).strip()[:200]
 
 
@@ -742,6 +748,33 @@ def extract_scenarios(plan_text):
     scenarios, problems = validate_scenarios(data)
     return public, scenarios, problems
 
+def scenario_plan_problems(scenarios, public_plan):
+    """Fairness gate for the sealed key: every exact accessible
+    name / text a scenario looks for must be specified verbatim in
+    the public plan the programmer reads. A hidden key may hide
+    steps and expected values, but never the label contract --
+    otherwise the failure is unfixable from sanitized feedback
+    (benchmark issue #5: scenarios asserted '15 min' and a
+    'Focus Bee Timer' heading the plan never required, and 12
+    repair rounds could not guess them)."""
+    problems = []
+    plan_l = (public_plan or "").lower()
+    for sc in scenarios or []:
+        for st in sc.get("steps", []):
+            target = st.get("name") or (
+                st.get("text") if st.get("action") in
+                ("click", "fill", "assertVisible",
+                 "assertNotVisible") else None)
+            if target and str(target).lower() not in plan_l:
+                problems.append(
+                    f"scenario[{sc.get('id', '?')}]: target "
+                    f"{target!r} is not specified verbatim in the "
+                    f"public plan. Fix: engineer must name every "
+                    f"required accessible label/heading/status "
+                    f"text exactly in the plan prose, or change "
+                    f"the scenario to a label the plan requires.")
+    return problems
+
 def sanitize_scenario_problem(problem):
     """Repair feedback for a sealed acceptance failure: criterion id
     and failure kind only. Step sequence, target names, expected
@@ -751,11 +784,30 @@ def sanitize_scenario_problem(problem):
     sid = m.group(1) if m else "?"
     km = re.search(r"kind=([a-z-]+)", problem or "")
     kind = km.group(1) if km else "behavior"
+    # Locator detail that helps without leaking the sealed name:
+    # how many elements matched, and the role being looked for.
+    locator_hint = ""
+    cm = re.search(r"resolves to (\d+) elements", problem or "")
+    rm = re.search(r"target (\w+) ", problem or "")
+    if kind == "locator" and cm:
+        count = int(cm.group(1))
+        role = rm.group(1) if rm else "element"
+        if count == 0:
+            locator_hint = (
+                f" No {role} with the planned accessible name "
+                f"exists; use the exact labels/headings/status "
+                f"text named in the plan, verbatim.")
+        else:
+            locator_hint = (
+                f" The planned {role} name matches {count} "
+                f"elements; make that accessible name unique "
+                f"(rename the other controls so no label "
+                f"contains it).")
     guidance = {
         "locator": "a control the acceptance checks look for does "
                    "not exist exactly once with a clear accessible "
                    "name; give every planned control a unique, "
-                   "visible label",
+                   "visible label" + locator_hint,
         "click": "a planned interaction could not be performed; "
                  "make the primary controls visible, enabled and "
                  "clickable in the initial state",
