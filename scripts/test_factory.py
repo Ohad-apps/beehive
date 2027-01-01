@@ -187,12 +187,27 @@ assert gates.genre_problems("utility", "converter", "", "<div>hi</div>")
 # judge prompt carries the genre checklist; publish unjudged marking
 prompt = gates.judge_prompt("game", "design", "fish game")
 assert "core loop" in prompt and "PASS or FAIL" in prompt
+assert "disagreeable" in prompt and "Assume this build is broken" in prompt
+assert "initial-screen" in prompt
 import publish
 assert publish.is_unjudged({"judge": "unjudged: visual judge unavailable (HTTP 503)"})
 assert publish.is_unjudged({"judge": "skipped-503-unjudged: x"})
 assert publish.is_unjudged({"judge": "unjudged: APK visual QA skipped: no device"})
-assert not publish.is_unjudged({"judge": "PASS looks good"})
-assert not publish.is_unjudged({"judge": ""})
+assert not publish.is_unjudged({"judge": "PASS\nlooks good"})
+assert not publish.is_unjudged({"judge": "FAIL\nblank board"})
+# strict parsing: empty/malformed/hedged verdicts are UNJUDGED,
+# never a silent pass (prior bug: empty judge reply counted PASS)
+assert publish.is_unjudged({"judge": ""})
+assert publish.is_unjudged({"judge": "Looks pretty good overall"})
+assert publish.is_unjudged({"judge": "PASS looks good"})
+assert gates.parse_judge_verdict("") == "unjudged"
+assert gates.parse_judge_verdict("  \nFAIL\ndefects") == "fail"
+assert gates.parse_judge_verdict("PASS: ok") == "pass"
+assert gates.parse_judge_verdict("I think PASS") == "unjudged"
+assert gates.judge_http_category(503) == "transient"
+assert gates.judge_http_category(429) == "transient"
+assert gates.judge_http_category(401) == "fatal"
+assert gates.judge_http_category(403) == "fatal"
 
 # APK screenshot QA: missing APK/adb is a visible skip, never a crash
 qa_status, detail = gates.apk_screenshot("/nonexistent/app.apk",
@@ -375,13 +390,19 @@ if have_playwright:
             "style.css": "body{margin:0;font-family:sans-serif}",
             "app.js": "document.getElementById('saveBtn').onclick="
                       "function(){};"}
+        warnings = []
         probs = gates.browser_gates(disabled_app, td + "/shot5.jpg",
-                                    genre="utility")
+                                    genre="utility",
+                                    warnings=warnings)
+        # Disabled-on-load is not a defect by itself (legit for
+        # invalid forms); a page with ONLY a disabled button fails
+        # zero-interactions and names the disabled button.
         click_probs = [p for p in probs if p.startswith("click[")]
         assert click_probs, probs
+        assert "zero interactions" in click_probs[0], click_probs
         assert '#saveBtn "Save"' in click_probs[0], click_probs
-        assert "is disabled" in click_probs[0] \
-            and "enable the button" in click_probs[0], click_probs
+        assert not any("not clickable" in p for p in probs), probs
+        assert warnings and "disabled on load" in warnings[0], warnings
     print("browser layout + click-gate fixtures passed")
 else:
     print("playwright not installed: browser layout fixtures skipped "
@@ -603,6 +624,16 @@ if wf_path.exists():
     assert "scripts/apk_qa.py" in wf and "beehive-qa-out" in wf
     assert "needs: [build, apk-qa]" in wf
     assert "scripts/factory.py" in build_section
+    # concurrency: one factory run account-wide (40/min is per
+    # account); apk-qa keyed to the parsed Type output, never to a
+    # body substring a web issue could mention in prose
+    assert "group: beehive-factory" in wf
+    assert "cancel-in-progress: false" in wf
+    assert "needs.build.outputs.type == 'android-apk'" in wf
+    assert "contains(github.event.issue.body, 'android-apk')" not in wf
+    assert "scripts/preflight.py" in wf
+    assert "scripts/resume.py" in wf
+    assert "beehive-out-issue-" in wf
 
 print("startup-silence recovery + deferred APK QA fixtures passed")
 
@@ -687,3 +718,202 @@ if have_playwright:
                                     genre="utility", plan_text=plan)
         assert probs == [], probs
     print("universal QA browser regression fixtures passed")
+
+# --- sealed acceptance, taxonomy, destination safety, isolation ---
+# destination validation: factory repo and invalid names refused
+for bad_body in (
+        "Type: web\nDestination: existing:beehive",
+        "Type: web\nDestination: new:beehive",
+        "Type: web\nDestination: new:-bad",
+        "Type: web\nDestination: new:bad..name",
+        "Type: web\nDestination: new:bad.git",
+        "Type: web\nDestination: new:.github",
+        "Type: web\nDestination: new:ok\nDestination: new:other",
+        "Type: web\nType: android-apk\nDestination: new:ok"):
+    try:
+        factory.parse_issue("[beehive] x", bad_body)
+        assert False, bad_body
+    except ValueError:
+        pass
+assert factory.parse_issue(
+    "[beehive] x", "Type: android-apk\nDestination: new:my-app_2") \
+    == ("android-apk", "new", "my-app_2")
+# a web issue mentioning android-apk in prose stays web
+assert factory.parse_issue(
+    "[beehive] x",
+    "Type: web\nDestination: new:site\n\nLike the android-apk "
+    "version, but a website.")[0] == "web"
+
+# sealed acceptance: extracted, removed from programmer plan,
+# sanitized repair feedback leaks no steps/values/criterion
+plan_text = (
+    "Build a timer. Start button, result area.\n"
+    "```beehive-scenarios\n"
+    '[{"id":"AC1","criterion":"Given timer When Start Then '
+    'secret-threshold reached","steps":['
+    '{"action":"click","role":"button","name":"Start"},'
+    '{"action":"wait","ms":1000},'
+    '{"action":"assertState","path":"timer","lt":42}]}]\n```\n')
+public, scenarios, probs = gates.extract_scenarios(plan_text)
+assert probs == [] and len(scenarios) == 1, (scenarios, probs)
+assert "beehive-scenarios" not in public
+assert "secret-threshold" not in public and "42" not in public
+assert "sealed" in public
+public2, scenarios2, probs2 = gates.extract_scenarios("no block")
+assert scenarios2 == [] and probs2, probs2
+detail = ("scenario[AC1]: FAILED kind=state (__appState.timer=99 "
+          "not < 42). Criterion: secret-threshold reached")
+clean = gates.sanitize_scenario_problem(detail)
+assert "AC1" in clean and "state" in clean
+assert "42" not in clean and "secret" not in clean and "99" not in clean
+
+# failure taxonomy classification: transient-only retry
+assert factory.classify_http(429) == "transient"
+assert factory.classify_http(503) == "transient"
+assert factory.classify_http(401) == "fatal"
+assert factory.classify_http(400) == "fatal"
+assert factory.failure_detail(RuntimeError("")) != ""
+assert "RuntimeError" in factory.failure_detail(RuntimeError(""))
+
+# programmer isolation: no bash wildcard, proxy pinned
+cfg = programmer.make_config(factory.ULTRA)
+bash = cfg["permission"]["bash"]
+assert bash["*"] == "deny"
+assert not any("*" in k and v == "allow" for k, v in bash.items()), bash
+assert programmer.proxy_path_allowed("POST", "/v1/chat/completions")
+assert not programmer.proxy_path_allowed("GET", "/v1/models")
+assert not programmer.proxy_path_allowed("POST", "/v1/files")
+assert not programmer.proxy_path_allowed(
+    "POST", "/v1/chat/completions/../files")
+assert not programmer.proxy_path_allowed("DELETE", "/v1/chat/completions")
+
+# publish defense in depth
+assert publish.validate_publish_target(
+    {"destination": "new:my-app", "type": "web"},
+    {"index.html": "<h1>x</h1>", "style.css": "body{}",
+     "app.js": "1"}) == ("new", "my-app")
+for bad_status, bad_files in (
+        ({"destination": "existing:beehive", "type": "web"},
+         {"index.html": "x"}),
+        ({"destination": "new:ok", "type": "web"},
+         {"index.html": "x", ".github/workflows/evil.yml": "x"}),
+        ({"destination": "new:ok", "type": "web"},
+         {"../escape.html": "x"}),
+        ({"destination": "new:ok", "type": "rust"},
+         {"index.html": "x"}),
+        ({"destination": "new:ok", "type": "web"},
+         {"index.html": "  "})):
+    try:
+        publish.validate_publish_target(bad_status, bad_files)
+        assert False, (bad_status, bad_files)
+    except RuntimeError:
+        pass
+# projects.json: failed read refuses overwrite (no data loss)
+_orig_api = publish.api
+publish.api = lambda *a, **k: (500, {"message": "boom"})
+try:
+    publish.get_json_file_strict("Ohad-apps/beehive",
+                                 "projects.json", "t", [])
+    assert False, "expected strict read failure"
+except RuntimeError as e:
+    assert "refusing to overwrite" in str(e)
+publish.api = lambda *a, **k: (404, {"message": "not found"})
+assert publish.get_json_file_strict(
+    "Ohad-apps/beehive", "projects.json", "t", []) == []
+publish.api = _orig_api
+# Pages verification failure is reported, not claimed published
+publish.api = lambda *a, **k: (422, {"message": "no pages"})
+ok, detail = publish.ensure_pages("Ohad-apps/x", "t")
+assert not ok and "Pages" in detail, detail
+publish.api = _orig_api
+# malformed judged PASS verdict file becomes unjudged
+st = publish.apply_qa_verdict(
+    {"type": "android-apk", "result": "built, ready to publish",
+     "judge": factory.PENDING_APK_QA, "bees": {}},
+    {"qa_status": "pass", "judged": True, "apk_visual_qa": "ok",
+     "judge": ""})
+assert publish.is_unjudged(st), st
+
+# checkpoint/resume fingerprint gate
+import resume as resume_mod
+arts = [{"name": "beehive-out-issue-9", "expired": False,
+         "created_at": "2027-01-01T00:00:00Z",
+         "workflow_run": {"id": 111}},
+        {"name": "beehive-out-issue-9", "expired": False,
+         "created_at": "2027-01-02T00:00:00Z",
+         "workflow_run": {"id": 222}},
+        {"name": "beehive-out-issue-9", "expired": True,
+         "created_at": "2027-01-03T00:00:00Z",
+         "workflow_run": {"id": 333}}]
+picked = resume_mod.pick_artifact(arts, "beehive-out-issue-9", 222)
+assert picked["workflow_run"]["id"] == 111, picked
+with tempfile.TemporaryDirectory() as td:
+    ck = _Path(td) / "checkpoints"
+    ck.mkdir()
+    (ck / "meta.json").write_text(json.dumps({
+        "fingerprint": factory.issue_fingerprint("t", "b"),
+        "type": "web", "destination": "new:app", "issue": 9}))
+    (ck / "design.md").write_text("design")
+    os.environ["BEEHIVE_RESUME_DIR"] = td
+    got = factory.load_resume("t", "b", "web", "new", "app")
+    assert got.get("design.md") == "design", got
+    assert factory.load_resume("t", "CHANGED", "web", "new",
+                               "app") == {}
+    del os.environ["BEEHIVE_RESUME_DIR"]
+
+# console/API false positives + SVG namespace URLs
+assert gates.is_external_console_noise(
+    "Failed to load resource: net::ERR_FAILED",
+    "https://api.example.com/data")
+assert not gates.is_external_console_noise(
+    "Uncaught TypeError: x is not a function",
+    "http://127.0.0.1:9/app.js")
+assert apis.external_url_problems(
+    {"index.html": "<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+     "style.css": "", "app.js": "1"}, "web") == []
+print("sealed acceptance + taxonomy + isolation fixtures passed")
+
+if have_playwright:
+    with tempfile.TemporaryDirectory() as td:
+        # disabled + enabled: passes, disabled skipped with warning
+        mixed_app = {
+            "index.html": ("<main><h1>Form</h1><input id='v'>"
+                           "<button id='saveBtn' disabled>Save</button>"
+                           "<button id='goBtn'>Convert</button>"
+                           "<div id='result'>Result: -</div></main>"
+                           "<script src='app.js'></script>"),
+            "style.css": "body{margin:0;font-family:sans-serif}",
+            "app.js": ("document.getElementById('goBtn').onclick="
+                       "function(){document.getElementById('result')"
+                       ".textContent='Result: done';};")}
+        warnings = []
+        probs = gates.browser_gates(mixed_app, td + "/m.jpg",
+                                    genre="utility",
+                                    warnings=warnings)
+        assert probs == [], probs
+        assert any("disabled on load" in w for w in warnings), warnings
+        # judge screenshot is the INITIAL screen: clicking changes
+        # the page, initial and after-clicks shots must differ
+        assert _Path(td + "/m.jpg").exists()
+        assert _Path(td + "/m-after-clicks.jpg").exists()
+        assert _Path(td + "/m.jpg").read_bytes() != \
+            _Path(td + "/m-after-clicks.jpg").read_bytes()
+        # sealed scenarios execute via the scenarios parameter
+        probs = gates.browser_gates(
+            mixed_app, td + "/s.jpg", genre="utility",
+            scenarios=[{"id": "AC1", "criterion": "convert works",
+                        "steps": [
+                            {"action": "click", "role": "button",
+                             "name": "Convert"},
+                            {"action": "assertText",
+                             "text": "Result: done"}]}])
+        assert probs == [], probs
+        probs = gates.browser_gates(
+            mixed_app, td + "/s2.jpg", genre="utility",
+            scenarios=[{"id": "AC9", "criterion": "secret",
+                        "steps": [
+                            {"action": "assertText",
+                             "text": "never-visible-text"}]}])
+        assert any(p.startswith("scenario[AC9]")
+                   and "kind=text" in p for p in probs), probs
+    print("disabled/initial-screenshot/sealed browser fixtures passed")
