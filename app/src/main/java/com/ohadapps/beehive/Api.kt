@@ -666,12 +666,17 @@ object Api {
 
     // ------------------------------------------------------------------ live
 
-    /** Latest workflow run in the beehive repo, or null if there are none. */
+    /**
+     * Latest factory run, or null if there are none. Filtered to the
+     * factory workflow: the unfiltered list also returns app-CI and
+     * screenshot runs, which made Live lie about what the bees do.
+     */
     suspend fun latestRun(githubToken: String): WorkflowRun? =
         withContext(Dispatchers.IO) {
             val text = http(
                 method = "GET",
-                url = "$GITHUB_API/repos/$REPO/actions/runs?per_page=1",
+                url = "$GITHUB_API/repos/$REPO/actions/workflows/" +
+                    "factory.yml/runs?per_page=1",
                 headers = githubHeaders(githubToken),
                 body = null,
                 readTimeoutMs = 30_000
