@@ -803,6 +803,15 @@ def sanitize_scenario_problem(problem):
                 f"elements; make that accessible name unique "
                 f"(rename the other controls so no label "
                 f"contains it).")
+    state_hint = ""
+    sm = re.search(r"__appState\.([\w.]+)=.*not (<=|>=|<|>)",
+                   problem or "")
+    if kind == "state" and sm:
+        direction = "lower" if sm.group(2) in ("<", "<=") else "higher"
+        state_hint = (f" The checked field is __appState."
+                      f"{sm.group(1)} and it needed to move "
+                      f"{direction}; check that the interaction "
+                      f"actually changes that field.")
     guidance = {
         "locator": "a control the acceptance checks look for does "
                    "not exist exactly once with a clear accessible "
@@ -820,7 +829,7 @@ def sanitize_scenario_problem(problem):
                       "did not; check show/hide state transitions",
         "state": "window.__appState did not reach the expected "
                  "state; keep __appState accurate and updated on "
-                 "every state change",
+                 "every state change" + state_hint,
     }.get(kind, "the exercised behavior did not match the plan; "
                 "re-check the full flow end to end")
     return (f"acceptance[{sid}]: sealed acceptance check failed "
