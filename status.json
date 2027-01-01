@@ -1,209 +1,272 @@
 {
- "issue": 6,
- "title": "[beehive] benchmark: Unit Converter (sealed acceptance)",
- "type": "web",
- "destination": "new:bee-unit-converter",
+ "issue": 7,
+ "title": "[beehive] benchmark: Tap Bee Target (APK)",
+ "type": "android-apk",
+ "destination": "new:tap-bee-target",
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 50.7,
-   "thinking": "The user wants a design spec for a Unit Converter web app. This is a utility genre, so I need to include the mandatory sections for utility: input -> action -> result.\n\nLet me design this carefully for both phone (390x844) and tablet (1280x800) with no overlapping controls, no horizontal scrolling, no empty panels.\n\nKey requirements:\n- Category selector/tabs for Length, Weight, Temperature\n- Numeric input\n- From and To unit selectors\n- Convert button (visible and enabled on load)\n- Swap button (exchanges From and To)\n- Large result area with converted value + unit, or helpful ready message before first conversion\n- Error message for invalid/empty input\n- window.__appState updated on every change: screen, result (numeric or 0), alive\n- English only, no external APIs/libraries, compute locally\n- No blank/NaN/undefined states\n\nLet me structure the design spec with all required sections.",
+   "seconds": 41.2,
+   "thinking": "The user wants a landscape tap-target game for Android tablet as a single plain Activity with Canvas drawing. Let me design this carefully.\n\nKey requirements:\n- Landscape orientation for tablet (1280x800)\n- Single Activity with Canvas drawing (no Compose)\n- Target circle appears at random position, tap scores point and moves it\n- HUD: score and time remaining\n- 30-second round, then game-over with final score and Play again\n- Clear Start control on opening screen\n- Game must not end/fail before player starts\n- Large touch targets, readable text, dark background with yellow accents\n- English only\n- No external APIs or libraries\n\nSince it's a game, I need to include mandatory sections:\n- Core loop:\n- Balance numbers: (at least 3 numbers with units)\n- Difficulty curve:\n- Win/lose: reachable end conditions\n\nLayout must fit phone 390x844 and tablet 1280x800 with no overlapping controls.\n\nLet me design the screens:\n1. Start Screen (landscape)\n2. Game Screen (landscape)\n3. Game Over Screen (landscape)\n\nFor tablet 1280x800 landscape:\n- Width: 1280, Height: 800\n\nFor phone 390x844 - but this is portrait. The game is landscape, so on phone it would be 844x390 landscape.\n\nI need to design for both form factors.\n\nVisual language:\n- Dark background: #1A1A2E (dark navy)\n- Yellow accent: #FFD700 (gold)\n- Text: #FFFFFF (white)\n- Target circle: #FFD700 with #FFA500 border\n- Start/Play Again button: #FFD700 background, #1A1A2E text\n\nTypography:\n- Title: 48sp bold\n- HUD: 32sp medium\n- Button text: 24sp bold\n- Score display: 64sp bold\n\nSpacing: 16dp base unit\n\nLet me structure the design spec.",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "engineer": {
    "state": "done",
-   "seconds": 22.2,
-   "thinking": "The user wants me to fix the previous plan's sealed acceptance scenarios. The issue was that scenario AC4 tried to fill a non-numeric value into a spinbutton (number input), which is impossible in a browser. The fix is to either use a text input (role textbox) or drop the scenario.\n\nLooking at the design spec, the Value input is specified as type=\"text\" (not number), which allows \"-\", \".\", \"e\" for scientific notation. So the input should be a textbox, not a spinbutton. The previous plan incorrectly labeled it as spinbutton.\n\nI need to:\n1. Fix the element role for the value input from \"spinbutton\" to \"textbox\"\n2. Update the sealed acceptance scenarios to use valid targets\n3. Ensure all scenario targets appear verbatim in the plan prose\n4. Create 3-8 valid scenarios that test the primary flow\n\nLet me revise the plan with corrected roles and valid scenarios.",
+   "seconds": 104.2,
+   "thinking": "The user wants me to create a build plan for an Android APK game called \"Tap Bee Target\". This is a landscape tap-target game for Android tablet, single Activity with Canvas drawing (no Compose). I need to output a practical build plan in English with specific requirements.\n\nLet me analyze the requirements:\n- Single MainActivity.kt with programmatic UI, no Compose, no AndroidX\n- Canvas-based drawing\n- Landscape orientation\n- 30-second round\n- Target circle appears at random position, tapping scores point and moves it\n- HUD shows score and time remaining\n- Game over state with final score and Play Again button\n- Start screen with Start button\n- Dark background with yellow accents\n- Large touch targets, readable text\n- No external APIs or libraries\n\nI need to create a plan with:\n1. File structure (just MainActivity.kt)\n2. Element IDs (though for Canvas-based, these are conceptual)\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist for game)\n8. Layout checks at 390x844 and 1280x800\n9. QA contract with window.__appState equivalent (but for Android, this would be different)\n10. SEALED ACCEPTANCE block with scenarios\n\nWait, the QA contract mentions window.__appState for web apps. For Android APK, the critic's Playwright QA won't apply directly. But the instructions say \"QA CONTRACT (web): plan a readable window.__appState object...\" - this seems web-specific. However, the SEALED ACCEPTANCE block is required for all types.\n\nLet me re-read: \"For android-apk the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\"\n\nAnd: \"SEALED ACCEPTANCE: end the plan with exactly one fenced block. This block is removed before the programmer sees the plan and is executed only by the critic...\"\n\nSo I need to provide the SEALED ACCEPTANCE block with scenarios that the critic will run. For Android, the critic would likely use some Android testing framework (Espresso, UIAutomator, et",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "programmer": {
    "state": "done",
-   "seconds": 357.8,
-   "thinking": "reasoning chars: 0, steps: 7",
+   "seconds": 546.1,
+   "thinking": "reasoning chars: 0, steps: 3",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "critic": {
    "state": "done",
-   "seconds": 357.8,
+   "seconds": 546.1,
    "thinking": ""
   }
  },
  "result": "published (unjudged)",
  "judge": "unjudged: visual judge unavailable (HTTP 503): {\"error\":{\"message\":\"content safety screening is temporarily unavailable\"}}",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
- "genre": "utility",
- "apk_visual_qa": "",
+ "genre": "game",
+ "apk_visual_qa": "screenshot captured in emulator (39767 bytes)",
  "fallbacks": [],
  "warnings": [],
  "failure": null,
  "ledger": [
   {
    "event": "checkpoint",
-   "at": 1798844096,
+   "at": 1798844707,
    "name": "meta.json",
-   "sha": "819b66207e4b"
+   "sha": "90c04094170d"
   },
   {
    "event": "bee-call",
-   "at": 1798844147,
+   "at": 1798844749,
    "bee": "designer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 15858
+   "chars": 9416
   },
   {
    "event": "bee-done",
-   "at": 1798844147,
+   "at": 1798844749,
    "bee": "designer"
   },
   {
    "event": "checkpoint",
-   "at": 1798844147,
+   "at": 1798844749,
    "name": "design.md",
-   "sha": "fab5abcfe8b0"
+   "sha": "f6e58426d1fb"
   },
   {
    "event": "bee-call",
-   "at": 1798844174,
+   "at": 1798844853,
    "bee": "engineer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 8837
+   "chars": 8452
   },
   {
    "event": "bee-done",
-   "at": 1798844174,
-   "bee": "engineer"
-  },
-  {
-   "event": "bee-call",
-   "at": 1798844196,
-   "bee": "engineer",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 8580
-  },
-  {
-   "event": "bee-done",
-   "at": 1798844196,
+   "at": 1798844853,
    "bee": "engineer"
   },
   {
    "event": "checkpoint",
-   "at": 1798844196,
+   "at": 1798844853,
    "name": "plan.md",
-   "sha": "75d2ad65aa54"
+   "sha": "6703786ce348"
   },
   {
    "event": "checkpoint",
-   "at": 1798844196,
+   "at": 1798844853,
    "name": "acceptance.json",
-   "sha": "3d9fd9f71eb4"
+   "sha": "03dbe15c57a8"
   },
   {
    "event": "acceptance-sealed",
-   "at": 1798844196,
-   "count": 5
+   "at": 1798844853,
+   "count": 3
   },
   {
    "event": "programmer-run",
-   "at": 1798844435,
-   "steps": 19,
+   "at": 1798845083,
+   "steps": 14,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798844467,
+   "at": 1798845083,
    "name": "files.json",
-   "sha": "23ef3d8e1632"
+   "sha": "44136fa355b3"
   },
   {
    "event": "checkpoint",
-   "at": 1798844467,
+   "at": 1798845083,
    "name": "critic.json",
-   "sha": "a33ef6c852dd"
+   "sha": "848066c7003f"
   },
   {
    "event": "critic-round",
-   "at": 1798844467,
-   "problems": 8
+   "at": 1798845083,
+   "problems": 1
   },
   {
    "event": "programmer-run",
-   "at": 1798844521,
+   "at": 1798845169,
+   "steps": 5,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845213,
+   "name": "files.json",
+   "sha": "a016edeba6f6"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845213,
+   "name": "critic.json",
+   "sha": "1742071118c3"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798845213,
+   "problems": 1
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798845279,
+   "steps": 13,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845287,
+   "name": "files.json",
+   "sha": "6b2485d31df0"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845287,
+   "name": "critic.json",
+   "sha": "62b22159a545"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798845287,
+   "problems": 1
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798845324,
+   "steps": 9,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845330,
+   "name": "files.json",
+   "sha": "d52947f3edfe"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845330,
+   "name": "critic.json",
+   "sha": "61c74fa7dbfd"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798845330,
+   "problems": 1
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798845373,
    "steps": 7,
    "attempts": 1,
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   {
    "event": "checkpoint",
-   "at": 1798844539,
+   "at": 1798845378,
    "name": "files.json",
-   "sha": "a34fee92e1e7"
+   "sha": "a41278db45bc"
   },
   {
    "event": "checkpoint",
-   "at": 1798844539,
+   "at": 1798845378,
+   "name": "critic.json",
+   "sha": "84821ff80b5f"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798845378,
+   "problems": 1
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798845390,
+   "steps": 3,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845399,
+   "name": "files.json",
+   "sha": "59c272559999"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798845399,
    "name": "critic.json",
    "sha": "135a1c0db80a"
   },
   {
    "event": "critic-round",
-   "at": 1798844539,
+   "at": 1798845399,
    "problems": 0
   },
   {
-   "event": "judge-http",
-   "at": 1798844539,
-   "code": 503,
-   "category": "transient",
-   "attempt": 1
-  },
-  {
-   "event": "judge-http",
-   "at": 1798844554,
-   "code": 503,
-   "category": "transient",
-   "attempt": 2
-  },
-  {
-   "event": "judge-unjudged",
-   "at": 1798844554,
-   "reason": "unjudged: visual judge unavailable (HTTP 503): {\"error\":{\"message\":\"content safety screening is temporarily unavailable\"}}"
-  },
-  {
    "event": "ready-to-publish",
-   "at": 1798844554,
-   "repair_rounds": 1,
-   "judge": "unjudged: visual judge unavailable (HTTP 503): {\"error\":{\"message\":\"content safe"
+   "at": 1798845399,
+   "repair_rounds": 5,
+   "judge": "pending-apk-qa: emulator visual QA runs in the separate apk-qa job after the bui"
   }
  ],
  "checkpoints": {
-  "meta.json": "819b66207e4b",
-  "design.md": "fab5abcfe8b0",
-  "plan.md": "75d2ad65aa54",
-  "acceptance.json": "3d9fd9f71eb4",
-  "files.json": "a34fee92e1e7",
+  "meta.json": "90c04094170d",
+  "design.md": "f6e58426d1fb",
+  "plan.md": "6703786ce348",
+  "acceptance.json": "03dbe15c57a8",
+  "files.json": "59c272559999",
   "critic.json": "135a1c0db80a"
  },
  "acceptance": {
   "sealed": true,
-  "count": 5,
+  "count": 3,
   "ids": [
    "AC1",
    "AC2",
-   "AC3",
-   "AC4",
-   "AC5"
+   "AC3"
   ]
  },
  "resumed_from": "",
- "repair_rounds": 1,
- "started": 1798844096,
+ "repair_rounds": 5,
+ "started": 1798844707,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 44,
-  "peak_per_minute": 17,
+  "requests_total": 54,
+  "peak_per_minute": 13,
   "queued_wait_s": 0.0,
-  "in_window_now": 7
+  "in_window_now": 8
  },
- "site": "https://ohad-apps.github.io/bee-unit-converter/"
+ "site": "https://github.com/Ohad-apps/tap-bee-target"
 }
