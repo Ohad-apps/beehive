@@ -365,6 +365,12 @@ executed only by the critic, so write checks that prove the real
 behavior (3-8 scenarios, numeric bounds with gt/gte/lt/lte where
 relevant). Do not restate the exact steps, target names or expected
 values in the plan prose; describe the behavior generically there.
+LABEL CONTRACT: every role+name or text target in the scenarios
+must be a label, heading or status text you specify verbatim in
+the plan prose as required exact text (e.g. button "15 min",
+heading "Focus Timer", status "Ready"). The programmer builds to
+the plan prose, so a scenario target the plan never names is an
+unfair, unfixable test and will be rejected back to you.
 ```beehive-scenarios
 [{"id":"AC1","criterion":"Given/When/Then text","steps":[{"action":"click","role":"button","name":"Start"},{"action":"wait","ms":1000},{"action":"assertState","path":"score","gt":0}]}]
 ```
@@ -389,6 +395,9 @@ with units in the HUD, a difficulty curve, reachable win/lose, restart.
 Android: write only MainActivity.kt in the workspace root (no app/ folder, no gradle files, no manifest; the factory packages the APK and compile-checks it, feeding compiler errors back for repair). Use plain android.app.Activity + custom android.view.View with Canvas drawing and programmatic UI. Do NOT use Compose. Every import must be exact; use Float literals (1f) where Float is expected. Landscape.
 Run node --check app.js before finishing (web). The critic exercises sealed acceptance checks you cannot see;
 build the full behavior in the plan, never special-case a test.
+Use the exact control labels, headings and status text named in
+the plan verbatim as accessible names; make each label unique so
+no other control's label contains it.
 Do not stop until the app works end to end.
 QA CONTRACT (web): expose window.__appState (plain object, updated
 every frame/state change: screen, score, distance, timer, alive as
@@ -558,6 +567,14 @@ def main_inner():
         except Exception:
             acceptance, acc_problems = [], ["unreadable"]
         if acceptance and not acc_problems:
+            acc_problems = gates.scenario_plan_problems(
+                acceptance, resumed["plan.md"])
+            if acc_problems:
+                log("resume: checkpoint acceptance fails the "
+                    "label-contract fairness gate; engineer "
+                    "re-runs: " + "; ".join(acc_problems)[:400])
+                acceptance = []
+        if acceptance and not acc_problems:
             plan = resumed["plan.md"]
             resumed_bee("engineer", "plan.md+acceptance.json")
         else:
@@ -567,6 +584,9 @@ def main_inner():
             ENGINEER_SYS, f"Product request:\n{title}\n\n{body}\n\nDesign spec:\n{design}"))
         plan, acceptance, acc_problems = gates.extract_scenarios(
             raw_plan)
+        if not acc_problems:
+            acc_problems = gates.scenario_plan_problems(
+                acceptance, plan)
         if acc_problems:
             # One engineer-only repair for the sealed block; the
             # programmer never sees it either way.
@@ -582,6 +602,9 @@ def main_inner():
                   f"Design spec:\n{design}\n\nPlan:\n{plan}"))
             _, acceptance, acc_problems = gates.extract_scenarios(
                 fix)
+            if not acc_problems:
+                acc_problems = gates.scenario_plan_problems(
+                    acceptance, plan)
         if acc_problems and typ == "web":
             set_failure("model-fixable", "engineer bee",
                         "sealed acceptance invalid after repair: "
@@ -788,6 +811,8 @@ def main_inner():
             last_judge_problems = problems
             judge_fails += bool(problems)
         seen_defects = {}  # signature -> rounds presented (anti-loop)
+        identical_rounds = 0
+        previous_problems = None
         for repair_round in range(12):
             if not problems:
                 break
@@ -813,6 +838,23 @@ def main_inner():
                        detail=failure_detail(e)[:200])
             problems, files = critic_round()
             check_qa_infra(problems)
+            if problems and problems == previous_problems:
+                identical_rounds += 1
+            else:
+                identical_rounds = 0
+            previous_problems = list(problems)
+            if problems and identical_rounds >= 2 \
+                    and typ == "web":
+                # Same defect set three critic rounds in a row:
+                # repairs are not changing behavior. Stop visibly
+                # instead of burning all 12 rounds (benchmark
+                # issue #5 burned 20 minutes this way). Compile
+                # repair for APK keeps its larger budget.
+                log("critic bee: identical defect set for 3 "
+                    "rounds; stopping repair early (visible)")
+                ledger("repair-early-stop",
+                       round=repair_round + 1)
+                break
             if not problems and judge_fails < 3:
                 problems = maybe_judge(files)
                 last_judge_problems = problems
