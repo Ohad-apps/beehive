@@ -14,8 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sL -o beehive.apk https://github.com/Ohad-apps/beehive/releases/download/apk-16/beehive.apk
+          TAG=$(gh release list --repo Ohad-apps/beehive --limit 30 --json tagName -q '[.[] | select(.tagName | startswith("apk-"))][0].tagName')
+          echo "Latest APK release: $TAG"
+          gh release download "$TAG" --repo Ohad-apps/beehive --pattern beehive.apk --clobber
           ls -la beehive.apk
           cat > tap.py <<'PYEOF'
           import re, sys
@@ -45,7 +49,7 @@ jobs:
             adb shell wm size 2560x1600
             adb shell wm density 320
             adb install -r beehive.apk
-            adb shell am start -n com.ohadapps.beehive/.MainActivity
+            adb shell am start -n com.ohadapps.beehive/.MainActivity --ez demo true
             sleep 8
             mkdir -p shots
             adb exec-out screencap -p > shots/01-chat.png

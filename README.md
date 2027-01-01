@@ -41,11 +41,33 @@ Pages, and comments the result on the issue.
 
 ## Features
 
-- **Planning chat** on the tablet, talking directly to Nemotron 3 Ultra.
-  Plan in any language; the drafted issue is always in English.
-- **Draft issue** panel: type (web / Android APK), destination (new repo
-  or existing repo root), fully editable. Nothing is sent until you
-  approve, and sending happens inside the app, no GitHub app needed.
+- **Planning chat** on the tablet, talking directly to Nemotron 3 Ultra
+  with streaming replies. Plan in any language; the drafted issue is
+  always in English. The planning bee asks Claude-style question cards
+  (one at a time, tappable options, a marked bee's pick, free-text
+  Other, Skip) instead of a form, with a hard budget of 5 questions per
+  round and only about decisions that change the build.
+- **Live plan** panel beside the chat: name, type, destination, core
+  features, out-of-scope, later list, design tokens, acceptance criteria
+  and assumptions fill in as you talk and stay editable. The draft is
+  approval of the visible plan.
+- **Structured draft issue**: the bee returns a schema-validated spec
+  (requirements with explicit never-rules and exact numbers,
+  Given/When/Then acceptance criteria, out-of-scope, assumptions), a
+  critic pass checks it against the conversation with one auto-fix, and
+  mechanical validation (enums, repo name, English only, existing-repo
+  check) runs before sending. Type and destination are your chips; the
+  model only suggests. Nothing is sent until you approve, and sending
+  happens inside the app, no GitHub app needed.
+- **Result card in the chat** after sending: build status, critic
+  verdict, links, and Works / Fix this / Next feature. Fix drafts a
+  focused issue to the same repo with a must-not-break list.
+- **Constitution** in Settings: standing preferences injected into the
+  planning bee and every issue. Saved chats with status, one distilled
+  lesson line per project feeding the next planning session.
+- Voice input (Hebrew or English) and image references: attach a
+  screenshot or sketch and the vision model extracts layout, colors and
+  typography into the plan. Image screening outages surface visibly.
 - **Live page**: watch each bee's state, elapsed time and thinking
   excerpts, with Stop / Rerun.
 - **Projects page**: everything the hive published, with clear

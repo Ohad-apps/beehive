@@ -561,7 +561,7 @@ private fun BeeCard(bee: BeeStatus, nowMs: Long, modifier: Modifier = Modifier) 
 // ----------------------------------------------------------------- projects
 
 @Composable
-fun ProjectsPage() {
+fun ProjectsPage(local: LocalStore) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var projects by remember { mutableStateOf<List<ProjectItem>?>(null) }
@@ -599,6 +599,8 @@ fun ProjectsPage() {
             }
             GhostButton(text = "Refresh") { refresh() }
         }
+        Spacer(Modifier.height(14.dp))
+        LessonsPanel(local = local)
         Spacer(Modifier.height(14.dp))
 
         error?.let { message ->
@@ -709,7 +711,7 @@ fun ProjectsPage() {
 // ----------------------------------------------------------------- settings
 
 @Composable
-fun SettingsPage(store: SecureStore) {
+fun SettingsPage(store: SecureStore, local: LocalStore) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -728,6 +730,10 @@ fun SettingsPage(store: SecureStore) {
             onSave = { store.setNvidiaKey(it) },
             onDelete = { store.deleteNvidiaKey() }
         )
+        Spacer(Modifier.height(16.dp))
+        ConstitutionField(local = local)
+        Spacer(Modifier.height(16.dp))
+        LessonsPanel(local = local)
         Spacer(Modifier.height(16.dp))
         SecretField(
             title = "GitHub token",
@@ -828,6 +834,129 @@ private fun SecretField(
                 ErrorText(text)
             } else {
                 Text(text = text, color = BeeGreen, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+
+// ------------------------------------------------- constitution and lessons
+
+@Composable
+private fun ConstitutionField(local: LocalStore) {
+    var text by remember { mutableStateOf(local.getConstitution()) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Panel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "Constitution (standing preferences)",
+            color = BeeText,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Injected into the planning bee and every issue. " +
+                "One page max; short and concrete beats long.",
+            color = BeeMuted,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            minLines = 4,
+            modifier = Modifier.fillMaxWidth(),
+            colors = beeTextFieldColors()
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BeeButton(text = "Save constitution") {
+                local.setConstitution(text)
+                message = "Saved."
+            }
+            Spacer(Modifier.width(8.dp))
+            GhostButton(text = "Reset to default") {
+                text = DEFAULT_CONSTITUTION
+                local.setConstitution(DEFAULT_CONSTITUTION)
+                message = "Reset."
+            }
+            message?.let {
+                Spacer(Modifier.width(12.dp))
+                Text(it, color = BeeGreen, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonsPanel(local: LocalStore) {
+    var lessons by remember { mutableStateOf(local.listLessons()) }
+    var editingProject by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
+    if (lessons.isEmpty()) return
+    Panel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "Project lessons (planning only)",
+            color = BeeText,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "One line per project, fed to the planning bee next time. " +
+                "Never injected to the builder bees.",
+            color = BeeMuted,
+            fontSize = 13.sp,
+            lineHeight = 18.sp
+        )
+        for (lesson in lessons) {
+            Spacer(Modifier.height(10.dp))
+            if (editingProject == lesson.project) {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { editText = it },
+                    label = { Text(lesson.project, color = BeeMuted) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = beeTextFieldColors()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row {
+                    BeeButton(text = "Save lesson") {
+                        local.updateLesson(lesson.project, editText)
+                        lessons = local.listLessons()
+                        editingProject = null
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    GhostButton(text = "Cancel") { editingProject = null }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            lesson.project,
+                            color = BeeYellow,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            lesson.lesson,
+                            color = BeeMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    GhostButton(text = "Edit") {
+                        editingProject = lesson.project
+                        editText = lesson.lesson
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    GhostButton(text = "Delete", textColor = BeeRed) {
+                        local.deleteLesson(lesson.project)
+                        lessons = local.listLessons()
+                    }
+                }
             }
         }
     }

@@ -88,10 +88,12 @@ enum class Page(val label: String) {
 }
 
 @Composable
-fun BeehiveApp(store: SecureStore) {
+fun BeehiveApp(store: SecureStore, local: LocalStore, demo: Boolean = false) {
     var page by remember { mutableStateOf(Page.Chat) }
     // Chat state lives here so switching pages does not lose the conversation.
-    val chatState = remember { ChatUiState() }
+    val chatState = remember {
+        ChatUiState().also { if (demo) seedDemoChat(it) }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = BeeBlack) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -103,10 +105,10 @@ fun BeehiveApp(store: SecureStore) {
                     .padding(20.dp)
             ) {
                 when (page) {
-                    Page.Chat -> ChatPage(store = store, state = chatState)
+                    Page.Chat -> ChatPage(store = store, local = local, state = chatState)
                     Page.Live -> LivePage(store = store)
-                    Page.Projects -> ProjectsPage()
-                    Page.Settings -> SettingsPage(store = store)
+                    Page.Projects -> ProjectsPage(local = local)
+                    Page.Settings -> SettingsPage(store = store, local = local)
                 }
             }
         }
@@ -155,7 +157,7 @@ private fun LeftRail(page: Page, onSelect: (Page) -> Unit) {
             lineHeight = 15.sp
         )
         Spacer(Modifier.height(8.dp))
-        Text(text = "v0.1.0", color = BeeMuted, fontSize = 11.sp)
+        Text(text = "v0.2.0", color = BeeMuted, fontSize = 11.sp)
     }
 }
 

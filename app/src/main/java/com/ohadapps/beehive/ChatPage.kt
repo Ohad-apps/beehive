@@ -1,5 +1,16 @@
 package com.ohadapps.beehive
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.speech.RecognizerIntent
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,60 +57,245 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private const val PLANNING_SYSTEM_PROMPT =
-    "You are the planning bee in beehive, a small software factory. " +
-        "The user plans an app with you before worker bees (designer, engineer, " +
-        "programmer, critic) build it from a GitHub issue. " +
-        "Help turn the idea into a precise, buildable spec: purpose, screens, " +
-        "exact behavior, data, edge cases, and what done looks like. " +
-        "Ask short clarifying questions when a decision matters; otherwise propose " +
-        "a concrete default and keep moving. Prefer small, real, visible apps. " +
-        "Default to a web app; an Android APK only if the user explicitly chooses it. " +
-        "You do not build anything yourself and you never claim something was built. " +
-        "Write in English only. Be concrete and brief; use short lists when they help."
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.Locale
+import java.util.UUID
 
 class ChatUiState {
+    var chatId by mutableStateOf(UUID.randomUUID().toString())
     val messages = mutableStateListOf<ChatTurn>()
     var input by mutableStateOf("")
     var busy by mutableStateOf(false)
     var busySinceMs by mutableLongStateOf(0L)
     var error by mutableStateOf<String?>(null)
+    var waitingText by mutableStateOf<String?>(null)
 
-    var showDraft by mutableStateOf(false)
+    // Streaming partial reply (kept if the user presses Stop).
+    var streamingContent by mutableStateOf("")
+    var streamingReasoning by mutableStateOf("")
+
+    // Structured question cards (Claude-style, one at a time).
+    val questions = mutableStateListOf<StructuredQuestion>()
+    var questionIndex by mutableIntStateOf(0)
+    val answers = mutableStateListOf<Pair<StructuredQuestion, String>>()
+    var otherText by mutableStateOf("")
+
+    // Live plan, updated by the bee every turn and editable by the user.
+    var plan by mutableStateOf<PlanState?>(null)
+    var projectContext by mutableStateOf("")
+
+    // Right panel: "plan" or "draft".
+    var rightPanel by mutableStateOf("plan")
     var draftType by mutableStateOf("web") // "web" or "android-apk"
     var draftDestination by mutableStateOf("new") // "new" or "existing"
     var draftRepoName by mutableStateOf("")
     var draftTitle by mutableStateOf("")
     var draftBody by mutableStateOf("")
+    var draftSpec by mutableStateOf<DraftSpec?>(null)
     var draftBusy by mutableStateOf(false)
     var draftError by mutableStateOf<String?>(null)
+    var draftWarnings by mutableStateOf<List<String>>(emptyList())
+    var critiqueNotes by mutableStateOf<List<String>>(emptyList())
     var sentIssue by mutableStateOf<CreatedIssue?>(null)
     var sendingIssue by mutableStateOf(false)
+
+    // Result card after sending.
+    var resultStatus by mutableStateOf<HiveStatus?>(null)
+    var resultRun by mutableStateOf<WorkflowRun?>(null)
+    var chatStatus by mutableStateOf("draft") // draft|building|live|failed
+    var showFix by mutableStateOf(false)
+    var fixObserved by mutableStateOf("")
+    var fixExpected by mutableStateOf("")
+    var fixScreenshotNote by mutableStateOf("")
+    var fixCount by mutableIntStateOf(0)
+
+    // Saved chats.
+    var showHistory by mutableStateOf(false)
+    var history by mutableStateOf<List<SavedChat>>(emptyList())
+    var whereLeftOff by mutableStateOf<String?>(null)
+
+    // Image reference waiting for a focus choice.
+    var pendingImageBase64 by mutableStateOf<String?>(null)
+    var imageFocus by mutableStateOf("all of it: layout, colors, typography")
+    var imageBusy by mutableStateOf(false)
 
     // Guards against a cancelled request writing back into the UI.
     var requestGeneration = 0
     var currentJob: Job? = null
+    var loadedOnce = false
+}
+
+/** Demo seed for emulator screenshots (intent extra "demo"). */
+fun seedDemoChat(state: ChatUiState) {
+    if (state.messages.isNotEmpty()) return
+    state.messages.add(
+        ChatTurn("user", "I want a fish growth game for this tablet")
+    )
+    state.messages.add(
+        ChatTurn(
+            "assistant",
+            "A top-down survival game where your fish eats smaller fish " +
+                "and grows through size tiers. A few decisions shape the " +
+                "whole build:"
+        )
+    )
+    state.questions.addAll(
+        listOf(
+            StructuredQuestion(
+                id = "controls",
+                question = "How should the fish move?",
+                options = listOf(
+                    QuestionOption(
+                        "Follow finger",
+                        "Fish swims toward the touch point; simple and precise"
+                    ),
+                    QuestionOption(
+                        "Virtual joystick",
+                        "Thumb stick in a corner; classic arcade feel"
+                    ),
+                    QuestionOption(
+                        "Tilt",
+                        "Tilt the tablet to steer; fun but tiring"
+                    )
+                ),
+                recommended = 0
+            ),
+            StructuredQuestion(
+                id = "goal",
+                question = "Endless survival or levels?",
+                options = listOf(
+                    QuestionOption(
+                        "Endless + high score",
+                        "Survive and grow as long as you can"
+                    ),
+                    QuestionOption(
+                        "Levels",
+                        "Reach a size target to advance"
+                    )
+                ),
+                recommended = 0
+            )
+        )
+    )
+    state.plan = PlanState(
+        name = "fish-growth",
+        type = "android-apk",
+        destinationKind = "new",
+        destinationRepo = "fih",
+        genre = "game",
+        scopeSize = "M",
+        summary = "Top-down fish survival: eat smaller fish, grow tiers.",
+        coreFeatures = listOf(
+            "Fish follows finger, eats smaller fish",
+            "12 size tiers with growth thresholds",
+            "Hazards: bigger fish and jellyfish",
+            "High score saved on device"
+        ),
+        outOfScope = listOf("Accounts", "Multiplayer", "In-app purchases"),
+        later = listOf("Skins", "Daily challenge"),
+        design = "Deep sea #0B1D2A, accent #FFC400, flat shapes, radius 8px.",
+        acceptanceCriteria = listOf(
+            "Given a smaller fish, when the player touches it, then score grows"
+        ),
+        assumptions = listOf("Landscape only"),
+        openQuestions = listOf("Controls", "Endless or levels")
+    )
+    state.draftType = "android-apk"
+    state.draftDestination = "new"
+    state.draftRepoName = "fih"
 }
 
 @Composable
-fun ChatPage(store: SecureStore, state: ChatUiState) {
+fun ChatPage(store: SecureStore, local: LocalStore, state: ChatUiState) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
-    LaunchedEffect(state.messages.size, state.busy) {
-        val count = state.messages.size + if (state.busy) 1 else 0
-        if (count > 0) listState.animateScrollToItem(count - 1)
+    fun saveChat() {
+        val title = state.plan?.name?.ifBlank { null }
+            ?: state.messages.firstOrNull { it.role == "user" }
+                ?.content?.take(48)
+            ?: "Untitled chat"
+        local.saveChat(
+            SavedChat(
+                id = state.chatId,
+                title = title,
+                status = state.chatStatus,
+                updatedAtMs = System.currentTimeMillis(),
+                messages = state.messages.toList(),
+                plan = state.plan,
+                issueNumber = state.sentIssue?.number ?: 0,
+                issueUrl = state.sentIssue?.htmlUrl ?: "",
+                repoName = state.draftRepoName,
+                acceptanceCriteria = state.draftSpec?.acceptanceCriteria
+                    ?: state.plan?.acceptanceCriteria ?: emptyList(),
+                summaryLine = state.plan?.summary ?: ""
+            )
+        )
+        state.history = local.listChats()
+    }
+
+    LaunchedEffect(Unit) {
+        if (!state.loadedOnce) {
+            state.loadedOnce = true
+            state.history = local.listChats()
+        }
+    }
+
+    // Auto-scroll only when already at the bottom.
+    LaunchedEffect(
+        state.messages.size,
+        state.streamingContent.length / 160,
+        state.busy,
+        state.sentIssue
+    ) {
+        val count = state.messages.size +
+            if (state.busy || state.sentIssue != null) 1 else 0
+        if (count > 0 && !listState.canScrollForward) {
+            listState.animateScrollToItem(count - 1)
+        }
+    }
+
+    fun applyPlan(plan: PlanState?) {
+        if (plan == null) return
+        state.plan = plan
+        if (plan.type in listOf("web", "android-apk")) {
+            state.draftType = plan.type
+        }
+        if (plan.destinationKind in listOf("new", "existing")) {
+            state.draftDestination = plan.destinationKind
+        }
+        if (plan.destinationRepo.isNotBlank()) {
+            state.draftRepoName = plan.destinationRepo
+        }
+    }
+
+    fun finishAssistantReply(rawContent: String, reasoning: String?) {
+        val parsed = parsePlanningReply(rawContent)
+        val visible = parsed.visibleText.ifBlank {
+            "(The planning bee sent questions below.)"
+        }
+        state.messages.add(ChatTurn("assistant", visible, reasoning))
+        applyPlan(parsed.plan)
+        if (parsed.questions.isNotEmpty()) {
+            state.questions.clear()
+            state.questions.addAll(parsed.questions)
+            state.questionIndex = 0
+            state.answers.clear()
+            state.otherText = ""
+        }
+        saveChat()
     }
 
     fun requestReply() {
@@ -115,57 +312,348 @@ fun ChatPage(store: SecureStore, state: ChatUiState) {
         state.busy = true
         state.busySinceMs = System.currentTimeMillis()
         state.error = null
+        state.waitingText = null
+        state.streamingContent = ""
+        state.streamingReasoning = ""
         val generation = ++state.requestGeneration
-        val history = listOf(ChatTurn("system", PLANNING_SYSTEM_PROMPT)) +
+        val system = planningSystemPrompt(
+            constitution = local.getConstitution(),
+            lessons = local.listLessons().map { "${it.project}: ${it.lesson}" },
+            plan = state.plan,
+            projectContext = state.projectContext
+        )
+        val history = listOf(ChatTurn("system", system)) +
             state.messages.takeLast(40)
+        var contentSoFar = ""
+        var reasoningSoFar = ""
+        var lastFlushMs = 0L
         state.currentJob = scope.launch {
             try {
-                val reply = Api.chat(apiKey, history)
+                val reply = Api.chatStream(
+                    apiKey = apiKey,
+                    messages = history,
+                    temperature = 0.8,
+                    thinking = ThinkingMode.LOW,
+                    onWaiting = { waiting ->
+                        if (generation == state.requestGeneration) {
+                            state.waitingText = waiting
+                        }
+                    }
+                ) { contentDelta, reasoningDelta ->
+                    contentSoFar += contentDelta
+                    reasoningSoFar += reasoningDelta
+                    val now = System.currentTimeMillis()
+                    if (now - lastFlushMs >= 100 &&
+                        generation == state.requestGeneration
+                    ) {
+                        lastFlushMs = now
+                        state.streamingContent = contentSoFar
+                        state.streamingReasoning = reasoningSoFar
+                    }
+                }
                 if (generation == state.requestGeneration) {
-                    state.messages.add(
-                        ChatTurn("assistant", reply.content, reply.reasoning)
-                    )
+                    finishAssistantReply(reply.content, reply.reasoning)
                 }
             } catch (e: CancellationException) {
-                // User cancelled; nothing to show.
+                // Stop pressed; partial text is kept by cancelRequest().
             } catch (e: Exception) {
                 if (generation == state.requestGeneration) {
+                    if (contentSoFar.isNotBlank()) {
+                        finishAssistantReply(
+                            contentSoFar, reasoningSoFar.ifBlank { null }
+                        )
+                    }
                     state.error = e.message ?: "Chat request failed."
                 }
             } finally {
-                if (generation == state.requestGeneration) state.busy = false
+                if (generation == state.requestGeneration) {
+                    state.busy = false
+                    state.waitingText = null
+                    state.streamingContent = ""
+                    state.streamingReasoning = ""
+                }
             }
         }
+    }
+
+    fun sendUserText(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || state.busy) return
+        state.messages.add(ChatTurn("user", clean))
+        state.whereLeftOff = null
+        saveChat()
+        requestReply()
     }
 
     fun sendInput() {
         val text = state.input.trim()
         if (text.isEmpty() || state.busy) return
-        state.messages.add(ChatTurn("user", text))
         state.input = ""
-        requestReply()
+        sendUserText(text)
     }
 
     fun cancelRequest() {
         state.requestGeneration++
+        Api.cancelActiveStream()
         state.currentJob?.cancel()
         state.currentJob = null
+        if (state.streamingContent.isNotBlank()) {
+            finishAssistantReply(
+                state.streamingContent,
+                state.streamingReasoning.ifBlank { null }
+            )
+        }
+        state.streamingContent = ""
+        state.streamingReasoning = ""
         state.busy = false
+        state.waitingText = null
     }
 
     fun newChat() {
-        cancelRequest()
+        if (state.busy) cancelRequest()
+        saveChat()
+        state.chatId = UUID.randomUUID().toString()
         state.messages.clear()
         state.input = ""
         state.error = null
-        state.showDraft = false
+        state.questions.clear()
+        state.questionIndex = 0
+        state.answers.clear()
+        state.plan = null
+        state.projectContext = ""
+        state.rightPanel = "plan"
         state.draftTitle = ""
         state.draftBody = ""
+        state.draftSpec = null
         state.draftError = null
+        state.draftWarnings = emptyList()
+        state.critiqueNotes = emptyList()
         state.sentIssue = null
+        state.resultStatus = null
+        state.resultRun = null
+        state.chatStatus = "draft"
+        state.showFix = false
+        state.fixCount = 0
+        state.whereLeftOff = null
+        state.pendingImageBase64 = null
+    }
+
+    fun openSavedChat(chat: SavedChat) {
+        if (state.busy) cancelRequest()
+        saveChat()
+        state.chatId = chat.id
+        state.messages.clear()
+        state.messages.addAll(chat.messages)
+        state.plan = chat.plan
+        state.chatStatus = chat.status
+        state.sentIssue = if (chat.issueNumber > 0) {
+            CreatedIssue(chat.issueNumber, chat.issueUrl)
+        } else {
+            null
+        }
+        state.draftRepoName = chat.repoName
+        state.questions.clear()
+        state.answers.clear()
+        state.showHistory = false
+        state.whereLeftOff = "Where we left off: ${chat.status}" +
+            if (chat.summaryLine.isNotBlank()) {
+                " - ${chat.summaryLine}"
+            } else {
+                " - ${chat.title}"
+            }
+    }
+
+    fun answerQuestion(answer: String) {
+        val question = state.questions.getOrNull(state.questionIndex) ?: return
+        state.answers.add(question to answer)
+        state.otherText = ""
+        if (state.questionIndex < state.questions.size - 1) {
+            state.questionIndex++
+            return
+        }
+        // All answered: send together in one call. Skips become assumptions.
+        val lines = state.answers.map { (q, a) ->
+            if (a == SKIP_ANSWER) {
+                val pick = q.options[q.recommended].label
+                "- ${q.question} -> Skipped; use your pick: $pick " +
+                    "(record as assumption)"
+            } else {
+                "- ${q.question} -> $a"
+            }
+        }
+        state.questions.clear()
+        state.questionIndex = 0
+        state.answers.clear()
+        sendUserText("My answers:\n" + lines.joinToString("\n"))
+    }
+
+    // ------------------------------------------------------------ voice input
+    val voiceLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val heard = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()?.trim().orEmpty()
+            if (heard.isNotBlank()) {
+                state.input = (state.input.trim() + " " + heard).trim()
+            }
+        }
+    }
+    fun startVoice() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Describe the app...")
+        }
+        try {
+            voiceLauncher.launch(intent)
+        } catch (e: Exception) {
+            state.error = "Voice input is not available on this tablet: " +
+                (e.message ?: "no recognizer")
+        }
+    }
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoice()
+        } else {
+            state.error = "Microphone permission denied; voice input is off."
+        }
+    }
+
+    // ------------------------------------------------------------ image input
+    val imageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val base64 = withContext(Dispatchers.IO) {
+                    encodeImageForVision(context, uri)
+                }
+                if (base64 == null) {
+                    state.error = "Could not read that image."
+                } else {
+                    state.pendingImageBase64 = base64
+                    state.error = null
+                }
+            } catch (e: Exception) {
+                state.error = "Could not read that image: ${e.message}"
+            }
+        }
+    }
+
+    fun describePendingImage() {
+        val base64 = state.pendingImageBase64 ?: return
+        val apiKey = try {
+            store.getNvidiaKey()
+        } catch (e: Exception) {
+            ""
+        }
+        if (apiKey.isBlank()) {
+            state.error = "Add your NVIDIA API key in Settings first."
+            return
+        }
+        state.imageBusy = true
+        state.error = null
+        scope.launch {
+            try {
+                val description = Api.describeImage(
+                    apiKey = apiKey,
+                    jpegBase64 = base64,
+                    focus = state.imageFocus,
+                    onWaiting = { state.waitingText = it }
+                )
+                state.pendingImageBase64 = null
+                sendUserText(
+                    "Image reference attached. Take from it: " +
+                        "${state.imageFocus}.\n\nVision description:\n" +
+                        description +
+                        "\n\nFold this into the plan design tokens."
+                )
+            } catch (e: CancellationException) {
+                // ignore
+            } catch (e: Exception) {
+                state.error = e.message ?: "Image description failed."
+            } finally {
+                state.imageBusy = false
+                state.waitingText = null
+            }
+        }
+    }
+
+    // ------------------------------------------------------- result polling
+    LaunchedEffect(state.sentIssue?.number) {
+        val issue = state.sentIssue ?: return@LaunchedEffect
+        while (true) {
+            try {
+                val token = try {
+                    store.getGithubToken()
+                } catch (e: Exception) {
+                    ""
+                }
+                val status = Api.fetchStatus()
+                if (status != null && status.issueNumber == issue.number) {
+                    state.resultStatus = status
+                    val result = status.result.lowercase()
+                    val newStatus = when {
+                        result.contains("published") ||
+                            result.contains("success") -> "live"
+                        result.contains("fail") || result.contains("error") ->
+                            "failed"
+                        else -> "building"
+                    }
+                    if (newStatus != state.chatStatus) {
+                        state.chatStatus = newStatus
+                        if (newStatus == "live" || newStatus == "failed") {
+                            val repo = state.draftRepoName.ifBlank {
+                                status.destination.substringAfter(":", "")
+                            }
+                            if (repo.isNotBlank()) {
+                                local.addLesson(
+                                    repo,
+                                    "Build ${status.result}; judge: " +
+                                        status.judge.ifBlank {
+                                            "unjudged or not reported"
+                                        }.take(160)
+                                )
+                            }
+                        }
+                        saveChat()
+                    }
+                    if (newStatus == "live" || newStatus == "failed") break
+                }
+                state.resultRun = Api.latestRun(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                // Polling errors stay quiet; Live page shows details.
+            }
+            delay(15_000)
+        }
     }
 
     Row(modifier = Modifier.fillMaxSize()) {
+        if (state.showHistory) {
+            HistoryPanel(
+                chats = state.history,
+                currentId = state.chatId,
+                onOpen = { openSavedChat(it) },
+                onDelete = { chat ->
+                    local.deleteChat(chat.id)
+                    state.history = local.listChats()
+                },
+                onClose = { state.showHistory = false }
+            )
+            Spacer(Modifier.width(14.dp))
+        }
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -176,19 +664,92 @@ fun ChatPage(store: SecureStore, state: ChatUiState) {
                 Column(modifier = Modifier.weight(1f)) {
                     PageTitle(
                         title = "Chat",
-                        subtitle = "Planning mode with the planning bee (Nemotron 3 Ultra, high thinking)."
+                        subtitle = "Planning bee asks, you tap. " +
+                            "Nothing is sent until you approve the draft."
                     )
                 }
+                GhostButton(text = "Chats") {
+                    state.history = local.listChats()
+                    state.showHistory = !state.showHistory
+                }
+                Spacer(Modifier.width(8.dp))
                 GhostButton(text = "New chat", onClick = { newChat() })
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(8.dp))
                 BeeButton(
-                    text = if (state.showDraft) "Hide draft" else "Draft issue",
+                    text = "Draft issue",
                     enabled = state.messages.isNotEmpty()
+                ) { state.rightPanel = "draft" }
+            }
+            Spacer(Modifier.height(10.dp))
+
+            // Quick actions, always available.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GhostButton(
+                    text = "Draft now",
+                    enabled = state.messages.isNotEmpty() && !state.busy
+                ) { state.rightPanel = "draft" }
+                Spacer(Modifier.width(8.dp))
+                GhostButton(
+                    text = "Ask me more",
+                    enabled = state.messages.isNotEmpty() && !state.busy
                 ) {
-                    state.showDraft = !state.showDraft
+                    sendUserText(
+                        "Ask me more questions about the decisions that " +
+                            "still matter. Use question cards."
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                GhostButton(
+                    text = "Refine",
+                    enabled = state.messages.isNotEmpty() && !state.busy
+                ) {
+                    sendUserText(
+                        "Refine the plan: tighten scope to one vertical " +
+                            "slice, sharpen numbers and acceptance criteria, " +
+                            "and ask only about real forks that remain."
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                GhostButton(text = "Attach image") {
+                    imageLauncher.launch("image/*")
+                }
+                Spacer(Modifier.width(8.dp))
+                GhostButton(text = "Voice") {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        startVoice()
+                    } else {
+                        micPermissionLauncher.launch(
+                            Manifest.permission.RECORD_AUDIO
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
+
+            state.whereLeftOff?.let { line ->
+                Panel(modifier = Modifier.fillMaxWidth()) {
+                    Text(line, color = BeeText, fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        ChoiceChip("Continue planning", false) {
+                            state.whereLeftOff = null
+                            sendUserText(
+                                "Continue planning from where we left off. " +
+                                    "Ask about what still matters."
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        ChoiceChip("Draft issue now", false) {
+                            state.whereLeftOff = null
+                            state.rightPanel = "draft"
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (state.messages.isEmpty() && !state.busy) {
@@ -201,7 +762,112 @@ fun ChatPage(store: SecureStore, state: ChatUiState) {
                     ) {
                         items(state.messages) { turn -> MessageBubble(turn) }
                         if (state.busy) {
-                            item { ThinkingRow(sinceMs = state.busySinceMs) }
+                            item {
+                                StreamingBubble(
+                                    content = state.streamingContent,
+                                    reasoning = state.streamingReasoning,
+                                    sinceMs = state.busySinceMs,
+                                    waitingText = state.waitingText
+                                )
+                            }
+                        }
+                        if (state.sentIssue != null) {
+                            item {
+                                ResultCard(
+                                    state = state,
+                                    onOpenUrl = { openUrl(context, it) },
+                                    onWorks = {
+                                        state.chatStatus = "live"
+                                        val repo = state.draftRepoName
+                                        if (repo.isNotBlank()) {
+                                            local.addLesson(
+                                                repo,
+                                                "User confirmed it works " +
+                                                    "on the tablet."
+                                            )
+                                        }
+                                        saveChat()
+                                    },
+                                    onFixDraft = { state.rightPanel = "draft" },
+                                    onNextFeature = {
+                                        val repo = state.draftRepoName
+                                        val criteria = state.draftSpec
+                                            ?.acceptanceCriteria
+                                            ?: state.plan
+                                                ?.acceptanceCriteria
+                                            ?: emptyList()
+                                        newChat()
+                                        state.projectContext =
+                                            "Existing project repo: $repo. " +
+                                                "Plan the next feature " +
+                                                "for it. Destination is " +
+                                                "existing:$repo. Must not " +
+                                                "break: " +
+                                                criteria.joinToString("; ")
+                                        state.draftDestination = "existing"
+                                        state.draftRepoName = repo
+                                        state.input =
+                                            "Next feature for $repo: "
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (state.questions.isNotEmpty() && !state.busy) {
+                Spacer(Modifier.height(12.dp))
+                QuestionCard(
+                    question = state.questions[state.questionIndex],
+                    index = state.questionIndex,
+                    total = state.questions.size,
+                    otherText = state.otherText,
+                    onOtherChange = { state.otherText = it },
+                    onAnswer = { answerQuestion(it) }
+                )
+            }
+
+            if (state.pendingImageBase64 != null) {
+                Spacer(Modifier.height(12.dp))
+                Panel(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Image attached. What should the bees take from it?",
+                        color = BeeText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        for ((label, focus) in IMAGE_FOCUS_OPTIONS) {
+                            ChoiceChip(
+                                label = label,
+                                selected = state.imageFocus == focus
+                            ) { state.imageFocus = focus }
+                            Spacer(Modifier.width(8.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BeeButton(
+                            text = if (state.imageBusy) {
+                                "Describing..."
+                            } else {
+                                "Describe and use"
+                            },
+                            enabled = !state.imageBusy && !state.busy
+                        ) { describePendingImage() }
+                        Spacer(Modifier.width(8.dp))
+                        GhostButton(text = "Remove") {
+                            state.pendingImageBase64 = null
+                        }
+                        if (state.imageBusy) {
+                            Spacer(Modifier.width(10.dp))
+                            CircularProgressIndicator(
+                                color = BeeYellow,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
                         }
                     }
                 }
@@ -218,6 +884,10 @@ fun ChatPage(store: SecureStore, state: ChatUiState) {
                         GhostButton(text = "Retry") { requestReply() }
                     }
                 }
+            }
+            if (!state.busy && state.waitingText != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(state.waitingText ?: "", color = BeeYellow, fontSize = 14.sp)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -250,7 +920,7 @@ fun ChatPage(store: SecureStore, state: ChatUiState) {
                 )
                 Spacer(Modifier.width(10.dp))
                 if (state.busy) {
-                    GhostButton(text = "Cancel", textColor = BeeRed) {
+                    GhostButton(text = "Stop", textColor = BeeRed) {
                         cancelRequest()
                     }
                 } else {
@@ -262,13 +932,151 @@ fun ChatPage(store: SecureStore, state: ChatUiState) {
             }
         }
 
-        if (state.showDraft) {
-            Spacer(Modifier.width(16.dp))
-            DraftPanel(
-                store = store,
-                state = state,
-                onOpenUrl = { url -> openUrl(context, url) }
+        Spacer(Modifier.width(16.dp))
+        Column(
+            modifier = Modifier
+                .width(430.dp)
+                .fillMaxHeight()
+        ) {
+            Row {
+                ChoiceChip(
+                    label = "Live plan",
+                    selected = state.rightPanel == "plan"
+                ) { state.rightPanel = "plan" }
+                Spacer(Modifier.width(8.dp))
+                ChoiceChip(
+                    label = "Issue draft",
+                    selected = state.rightPanel == "draft"
+                ) { state.rightPanel = "draft" }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (state.rightPanel == "plan") {
+                PlanPanel(state = state, onEdited = { saveChat() })
+            } else {
+                DraftPanel(
+                    store = store,
+                    local = local,
+                    state = state,
+                    onOpenUrl = { url -> openUrl(context, url) },
+                    onSent = { saveChat() }
+                )
+            }
+        }
+    }
+}
+
+private const val SKIP_ANSWER = "__skip__"
+
+private val IMAGE_FOCUS_OPTIONS = listOf(
+    "Layout" to "layout and structure only",
+    "Colors" to "colors and palette only",
+    "Typography" to "typography only",
+    "All" to "all of it: layout, colors, typography"
+)
+
+private fun encodeImageForVision(
+    context: android.content.Context,
+    uri: Uri
+): String? {
+    val input = context.contentResolver.openInputStream(uri) ?: return null
+    val bitmap = input.use { BitmapFactory.decodeStream(it) } ?: return null
+    val maxSide = 1024
+    val scale = minOf(
+        1f,
+        maxSide.toFloat() / maxOf(bitmap.width, bitmap.height).toFloat()
+    )
+    val scaled = if (scale < 1f) {
+        Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).toInt().coerceAtLeast(1),
+            (bitmap.height * scale).toInt().coerceAtLeast(1),
+            true
+        )
+    } else {
+        bitmap
+    }
+    val out = ByteArrayOutputStream()
+    scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+}
+
+@Composable
+private fun HistoryPanel(
+    chats: List<SavedChat>,
+    currentId: String,
+    onOpen: (SavedChat) -> Unit,
+    onDelete: (SavedChat) -> Unit,
+    onClose: () -> Unit
+) {
+    Panel(
+        modifier = Modifier
+            .width(300.dp)
+            .fillMaxHeight()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Saved chats",
+                color = BeeText,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
             )
+            GhostButton(text = "Close", onClick = onClose)
+        }
+        Spacer(Modifier.height(10.dp))
+        if (chats.isEmpty()) {
+            Text(
+                "No saved chats yet. Chats save automatically.",
+                color = BeeMuted,
+                fontSize = 14.sp
+            )
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(chats) { chat ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            if (chat.id == currentId) {
+                                BeePanelAlt
+                            } else {
+                                BeeBlack
+                            },
+                            RoundedCornerShape(8.dp)
+                        )
+                        .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
+                        .clickable { onOpen(chat) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        chat.title,
+                        color = BeeText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            chat.status.uppercase(Locale.US),
+                            color = when (chat.status) {
+                                "live" -> BeeGreen
+                                "failed" -> BeeRed
+                                "building" -> BeeYellow
+                                else -> BeeMuted
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "Delete",
+                            color = BeeRed,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable { onDelete(chat) }
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -289,27 +1097,34 @@ private fun EmptyChat(onPick: (String) -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Chat until the spec is sharp, then press Draft issue. " +
-                "Nothing is sent to GitHub until you approve the draft.",
+            text = "Describe an idea in Hebrew or English. The bee asks " +
+                "tappable questions, the live plan fills in on the right, " +
+                "and nothing is sent to GitHub until you approve the " +
+                "draft. Builds take about 10 minutes; web or APK.",
             color = BeeMuted,
             fontSize = 15.sp,
             lineHeight = 21.sp
         )
         Spacer(Modifier.height(20.dp))
-        val examples = listOf(
-            "I want a small web app that...",
-            "Plan a game where...",
-            "I want an Android APK for this tablet that..."
+        val starters = listOf(
+            "A game where..." to "Plan a game where ",
+            "A tool that..." to "I want a small web tool that ",
+            "Fix or extend a project" to
+                "I want to fix or extend an existing project: ",
+            "Surprise me" to
+                "Surprise me with a small build that fits my taste. " +
+                "Offer 3 ideas as question cards."
         )
-        for (example in examples) {
+        for ((label, fill) in starters) {
             Box(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .background(BeePanel, RoundedCornerShape(8.dp))
                     .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
-                    .clickable { onPick(example) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .clickable { onPick(fill) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
             ) {
-                Text(text = example, color = BeeText, fontSize = 14.sp)
+                Text(text = label, color = BeeText, fontSize = 16.sp)
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -343,13 +1158,60 @@ private fun MessageBubble(turn: ChatTurn) {
                 ReasoningBlock(reasoning = turn.reasoning)
             }
             Spacer(Modifier.height(4.dp))
-            SelectionContainer {
-                Text(
-                    text = turn.content,
-                    color = if (isUser) Color.Black else BeeText,
-                    fontSize = 16.sp,
-                    lineHeight = 23.sp
+            MarkdownText(
+                markdown = turn.content,
+                color = if (isUser) Color.Black else BeeText
+            )
+        }
+    }
+}
+
+@Composable
+private fun StreamingBubble(
+    content: String,
+    reasoning: String,
+    sinceMs: Long,
+    waitingText: String?
+) {
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(sinceMs) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    // Never show the structured fences while they stream in.
+    val visible = content.substringBefore("```beehive").trim()
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 720.dp)
+                .background(BeePanelAlt, RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(
+                    color = BeeYellow,
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp
                 )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = waitingText
+                        ?: "Planning bee is thinking... " +
+                        formatElapsed(nowMs - sinceMs),
+                    color = BeeYellow,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (reasoning.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                ReasoningBlock(reasoning = reasoning)
+            }
+            if (visible.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                MarkdownText(markdown = visible, color = BeeText)
             }
         }
     }
@@ -367,7 +1229,7 @@ private fun ReasoningBlock(reasoning: String) {
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Text(
-            text = if (expanded) "Thinking summary (hide)" else "Thinking summary (show)",
+            text = if (expanded) "Thinking (hide)" else "Thinking (show)",
             color = BeeMuted,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -378,7 +1240,7 @@ private fun ReasoningBlock(reasoning: String) {
             SelectionContainer {
                 Text(
                     text = capped + if (reasoning.length > capped.length) {
-                        "\n\n[Thinking summary truncated.]"
+                        "\n\n[Thinking truncated.]"
                     } else {
                         ""
                     },
@@ -391,28 +1253,619 @@ private fun ReasoningBlock(reasoning: String) {
     }
 }
 
+/**
+ * Claude-style question card: one question, big tap targets, recommended
+ * option marked as the bee's pick, free-text Other, Skip.
+ */
 @Composable
-private fun ThinkingRow(sinceMs: Long) {
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(sinceMs) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000)
+private fun QuestionCard(
+    question: StructuredQuestion,
+    index: Int,
+    total: Int,
+    otherText: String,
+    onOtherChange: (String) -> Unit,
+    onAnswer: (String) -> Unit
+) {
+    Panel(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Question ${index + 1} of $total",
+                color = BeeYellow,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "Skip",
+                color = BeeMuted,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clickable { onAnswer(SKIP_ANSWER) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = question.question,
+            color = BeeText,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            lineHeight = 25.sp
+        )
+        Spacer(Modifier.height(12.dp))
+        question.options.forEachIndexed { i, option ->
+            val isPick = i == question.recommended
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (isPick) Color(0xFF2A2200) else BeeBlack,
+                        RoundedCornerShape(10.dp)
+                    )
+                    .border(
+                        1.dp,
+                        if (isPick) BeeYellow else BeeBorder,
+                        RoundedCornerShape(10.dp)
+                    )
+                    .clickable { onAnswer(option.label) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = option.label,
+                            color = BeeText,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (isPick) {
+                            Spacer(Modifier.width(10.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        BeeYellow, RoundedCornerShape(6.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "Bee's pick",
+                                    color = Color.Black,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    if (option.description.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = option.description,
+                            color = BeeMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+                Text(
+                    text = "${i + 1}",
+                    color = BeeMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = otherText,
+                onValueChange = onOtherChange,
+                placeholder = {
+                    Text("Other: type your own answer...", color = BeeMuted)
+                },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+                colors = beeTextFieldColors()
+            )
+            Spacer(Modifier.width(8.dp))
+            GhostButton(
+                text = "Use other",
+                enabled = otherText.isNotBlank()
+            ) { onAnswer(otherText.trim()) }
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(
-            color = BeeYellow,
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.dp
-        )
-        Spacer(Modifier.width(12.dp))
+}
+
+// ------------------------------------------------------------ live plan
+
+@Composable
+private fun PlanPanel(state: ChatUiState, onEdited: () -> Unit) {
+    val plan = state.plan
+    Panel(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                "Live plan",
+                color = BeeText,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Fills in as you chat. Edit anything; the draft is " +
+                    "approval of this plan.",
+                color = BeeMuted,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(14.dp))
+            if (plan == null || plan.isEmpty()) {
+                Text(
+                    "No plan yet. Describe an idea and answer the bee's " +
+                        "questions; name, features, design and acceptance " +
+                        "criteria will appear here.",
+                    color = BeeMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+            } else {
+                PlanField("Name", plan.name) { value ->
+                    state.plan = plan.copy(name = value); onEdited()
+                }
+                Row {
+                    if (plan.genre.isNotBlank()) {
+                        PlanBadge(plan.genre)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (plan.scopeSize.isNotBlank()) {
+                        PlanBadge("Scope ${plan.scopeSize}")
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    PlanBadge(
+                        "${plan.coreFeatures.size} core features"
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Type",
+                    color = BeeMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    ChoiceChip("Web", state.draftType == "web") {
+                        state.draftType = "web"
+                        state.plan = plan.copy(type = "web")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ChoiceChip(
+                        "Android APK",
+                        state.draftType == "android-apk"
+                    ) {
+                        state.draftType = "android-apk"
+                        state.plan = plan.copy(type = "android-apk")
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Destination",
+                    color = BeeMuted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                Row {
+                    ChoiceChip("New repo", state.draftDestination == "new") {
+                        state.draftDestination = "new"
+                        state.plan = plan.copy(destinationKind = "new")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    ChoiceChip(
+                        "Existing repo",
+                        state.draftDestination == "existing"
+                    ) {
+                        state.draftDestination = "existing"
+                        state.plan = plan.copy(destinationKind = "existing")
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = state.draftRepoName,
+                    onValueChange = { value ->
+                        state.draftRepoName = value
+                        state.plan = plan.copy(destinationRepo = value)
+                    },
+                    label = { Text("Repo name", color = BeeMuted) },
+                    placeholder = { Text("my-new-app", color = BeeMuted) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = beeTextFieldColors()
+                )
+                Spacer(Modifier.height(12.dp))
+                PlanField("Summary", plan.summary, minLines = 2) { value ->
+                    state.plan = plan.copy(summary = value); onEdited()
+                }
+                PlanListField(
+                    "Core features (one per line)", plan.coreFeatures
+                ) { value ->
+                    state.plan = plan.copy(coreFeatures = value); onEdited()
+                }
+                PlanListField(
+                    "Out of scope (one per line)", plan.outOfScope
+                ) { value ->
+                    state.plan = plan.copy(outOfScope = value); onEdited()
+                }
+                PlanListField("Later (one per line)", plan.later) { value ->
+                    state.plan = plan.copy(later = value); onEdited()
+                }
+                PlanField("Design tokens", plan.design, minLines = 3) { value ->
+                    state.plan = plan.copy(design = value); onEdited()
+                }
+                PlanListField(
+                    "Acceptance criteria (one per line)",
+                    plan.acceptanceCriteria
+                ) { value ->
+                    state.plan = plan.copy(acceptanceCriteria = value)
+                    onEdited()
+                }
+                if (plan.assumptions.isNotEmpty()) {
+                    PlanSectionTitle("Assumptions (tap x to drop)")
+                    for (assumption in plan.assumptions) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "- $assumption",
+                                color = BeeMuted,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "x",
+                                color = BeeRed,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clickable {
+                                        state.plan = plan.copy(
+                                            assumptions = plan.assumptions -
+                                                assumption
+                                        )
+                                        onEdited()
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (plan.openQuestions.isNotEmpty()) {
+                    PlanSectionTitle("Still open")
+                    for (question in plan.openQuestions) {
+                        Text(
+                            "- $question",
+                            color = BeeYellow,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanBadge(text: String) {
+    Box(
+        modifier = Modifier
+            .background(BeePanelAlt, RoundedCornerShape(6.dp))
+            .border(1.dp, BeeBorder, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
         Text(
-            text = "The planning bee is thinking... " +
-                formatElapsed(nowMs - sinceMs),
-            color = BeeMuted,
-            fontSize = 15.sp
+            text,
+            color = BeeYellow,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@Composable
+private fun PlanSectionTitle(text: String) {
+    Text(
+        text,
+        color = BeeMuted,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold
+    )
+    Spacer(Modifier.height(6.dp))
+}
+
+@Composable
+private fun PlanField(
+    label: String,
+    value: String,
+    minLines: Int = 1,
+    onChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, color = BeeMuted) },
+        minLines = minLines,
+        modifier = Modifier.fillMaxWidth(),
+        colors = beeTextFieldColors()
+    )
+    Spacer(Modifier.height(12.dp))
+}
+
+@Composable
+private fun PlanListField(
+    label: String,
+    values: List<String>,
+    onChange: (List<String>) -> Unit
+) {
+    var text by remember(label) {
+        mutableStateOf(values.joinToString("\n"))
+    }
+    // Refresh only on external (bee) changes, not on the user's typing:
+    // while typing, the filtered lines already equal values.
+    LaunchedEffect(values) {
+        val typed = text.lines().map { it.trim() }
+            .filter { it.isNotBlank() }
+        if (typed != values) {
+            text = values.joinToString("\n")
+        }
+    }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { newText ->
+            text = newText
+            onChange(
+                newText.lines().map { it.trim() }.filter { it.isNotBlank() }
+            )
+        },
+        label = { Text(label, color = BeeMuted) },
+        minLines = 2,
+        modifier = Modifier.fillMaxWidth(),
+        colors = beeTextFieldColors()
+    )
+    Spacer(Modifier.height(12.dp))
+}
+
+// ------------------------------------------------------------ result card
+
+@Composable
+private fun ResultCard(
+    state: ChatUiState,
+    onOpenUrl: (String) -> Boolean,
+    onWorks: () -> Unit,
+    onFixDraft: () -> Unit,
+    onNextFeature: () -> Unit
+) {
+    val issue = state.sentIssue ?: return
+    val status = state.resultStatus
+    val done = state.chatStatus == "live" || state.chatStatus == "failed"
+    Panel(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            when (state.chatStatus) {
+                "live" -> "Build published"
+                "failed" -> "Build failed"
+                else -> "Bees are building..."
+            },
+            color = when (state.chatStatus) {
+                "live" -> BeeGreen
+                "failed" -> BeeRed
+                else -> BeeYellow
+            },
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Issue #${issue.number}" +
+                if (status?.title?.isNotBlank() == true) {
+                    " - ${status.title}"
+                } else {
+                    ""
+                },
+            color = BeeMuted,
+            fontSize = 14.sp
+        )
+        if (status != null) {
+            if (status.result.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Result: ${status.result}",
+                    color = BeeText,
+                    fontSize = 14.sp
+                )
+            }
+            if (status.judge.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Critic verdict: ${status.judge.take(600)}",
+                    color = BeeMuted,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp
+                )
+            }
+            for ((label, url) in status.links) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "$label: $url",
+                    color = BeeYellow,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable { onOpenUrl(url) }
+                )
+            }
+        } else {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Waiting for the factory status (checks every 15s). " +
+                    "The Live page shows each bee.",
+                color = BeeMuted,
+                fontSize = 14.sp
+            )
+        }
+        if (issue.htmlUrl.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                issue.htmlUrl,
+                color = BeeYellow,
+                fontSize = 13.sp,
+                modifier = Modifier.clickable { onOpenUrl(issue.htmlUrl) }
+            )
+        }
+        if (done) {
+            Spacer(Modifier.height(14.dp))
+            Row {
+                BeeButton(text = "Works") { onWorks() }
+                Spacer(Modifier.width(8.dp))
+                GhostButton(text = "Fix this") {
+                    state.showFix = !state.showFix
+                }
+                Spacer(Modifier.width(8.dp))
+                GhostButton(text = "Next feature") { onNextFeature() }
+            }
+            if (state.fixCount >= 2) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Two fixes already tried. Consider rolling back to " +
+                        "the last good version in Projects instead of a " +
+                        "third fix.",
+                    color = BeeYellow,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
+            }
+            if (state.showFix) {
+                Spacer(Modifier.height(12.dp))
+                FixTemplate(state = state, onFixDraft = onFixDraft)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FixTemplate(state: ChatUiState, onFixDraft: () -> Unit) {
+    Column {
+        Text(
+            "Fix this (goes to the same repo, must-not-break list " +
+                "included)",
+            color = BeeText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = state.fixObserved,
+            onValueChange = { state.fixObserved = it },
+            label = { Text("What happened (observed)", color = BeeMuted) },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth(),
+            colors = beeTextFieldColors()
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = state.fixExpected,
+            onValueChange = { state.fixExpected = it },
+            label = { Text("What you expected", color = BeeMuted) },
+            minLines = 2,
+            modifier = Modifier.fillMaxWidth(),
+            colors = beeTextFieldColors()
+        )
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = state.fixScreenshotNote,
+            onValueChange = { state.fixScreenshotNote = it },
+            label = {
+                Text(
+                    "Screenshot note (what it looks like)",
+                    color = BeeMuted
+                )
+            },
+            minLines = 1,
+            modifier = Modifier.fillMaxWidth(),
+            colors = beeTextFieldColors()
+        )
+        Spacer(Modifier.height(12.dp))
+        BeeButton(
+            text = "Draft fix issue",
+            enabled = state.fixObserved.isNotBlank() &&
+                state.fixExpected.isNotBlank()
+        ) {
+            val repo = state.draftRepoName.ifBlank {
+                state.resultStatus?.destination
+                    ?.substringAfter(":", "") ?: ""
+            }
+            val criteria = state.draftSpec?.acceptanceCriteria
+                ?: state.plan?.acceptanceCriteria ?: emptyList()
+            val fixSpec = DraftSpec(
+                title = "Fix: ${state.fixObserved.take(60)}",
+                type = state.draftType,
+                destinationKind = "existing",
+                destinationRepo = repo,
+                genre = state.plan?.genre ?: "app",
+                scopeSize = "S",
+                summary = "Focused fix for $repo. Change only what " +
+                    "this issue names.",
+                requirements = listOf(
+                    "Observed: ${state.fixObserved.trim()}",
+                    "Expected: ${state.fixExpected.trim()}",
+                    if (state.fixScreenshotNote.isNotBlank()) {
+                        "Screenshot note: ${state.fixScreenshotNote.trim()}"
+                    } else {
+                        "No screenshot note provided."
+                    },
+                    "Change only the broken behavior; never redesign " +
+                        "unrelated screens.",
+                    "Never break the must-not-break acceptance criteria " +
+                        "below."
+                ),
+                acceptanceCriteria = listOf(
+                    "Given the reported steps, when the user repeats " +
+                        "them, then the expected behavior happens."
+                ) + criteria,
+                outOfScope = listOf(
+                    "New features", "Visual redesign",
+                    "Refactoring unrelated code"
+                ),
+                assumptions = listOf(
+                    "Existing repo root is upgraded in place."
+                )
+            )
+            state.draftSpec = fixSpec
+            state.draftDestination = "existing"
+            state.draftRepoName = repo
+            state.draftTitle = "[beehive] ${fixSpec.title}"
+            state.draftBody = renderIssueBody(
+                draft = fixSpec,
+                type = state.draftType,
+                destinationKind = "existing",
+                destinationRepo = repo,
+                constitution = ""
+            )
+            state.draftError = null
+            state.draftWarnings = emptyList()
+            state.critiqueNotes = emptyList()
+            state.fixCount++
+            state.showFix = false
+            onFixDraft()
+        }
     }
 }
 
@@ -421,56 +1874,67 @@ private fun ThinkingRow(sinceMs: Long) {
 @Composable
 private fun DraftPanel(
     store: SecureStore,
+    local: LocalStore,
     state: ChatUiState,
-    onOpenUrl: (String) -> Boolean
+    onOpenUrl: (String) -> Boolean,
+    onSent: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
 
-    fun validateChoices(): String? {
-        if (state.messages.isEmpty()) return "Chat first, then draft the issue."
-        val repo = state.draftRepoName.trim()
-        if (repo.isEmpty()) return "Enter the destination repo name."
-        if (!repo.matches(Regex("[A-Za-z0-9_.-]+"))) {
-            return "Repo name may only contain letters, digits, dot, dash and underscore."
+    fun transcript(): String =
+        state.messages.joinToString("\n\n") { turn ->
+            val who = if (turn.role == "user") "User" else "Planning bee"
+            "$who: ${turn.content}"
         }
-        return null
-    }
 
-    fun applyDraft(rawTitle: String, rawSpec: String) {
-        val name = rawTitle
-            .removePrefix("[beehive]")
-            .trim()
-            .ifBlank { state.draftRepoName.trim() }
+    fun applySpec(spec: DraftSpec) {
+        state.draftSpec = spec
+        val name = spec.title.removePrefix("[beehive]").trim()
+            .ifBlank { state.plan?.name ?: state.draftRepoName.trim() }
         state.draftTitle = "[beehive] $name"
-        val specLines = rawSpec.lines().toMutableList()
-        // Drop any Type:/Destination: lines the model wrote; ours are exact.
-        var i = 0
-        while (i < specLines.size && i < 6) {
-            val line = specLines[i].trim()
-            if (line.startsWith("Type:") || line.startsWith("Destination:")) {
-                specLines.removeAt(i)
-            } else {
-                i++
-            }
-        }
-        val spec = specLines.joinToString("\n").trim()
-        state.draftBody = "Type: ${state.draftType}\n" +
-            "Destination: ${state.draftDestination}:${state.draftRepoName.trim()}\n\n" +
-            spec
+        state.draftBody = renderIssueBody(
+            draft = spec,
+            type = state.draftType,
+            destinationKind = state.draftDestination,
+            destinationRepo = state.draftRepoName.trim(),
+            constitution = local.getConstitution()
+        )
         state.sentIssue = null
     }
 
+    fun validateNow(knownRepos: List<String>?) {
+        val validation = validateDraft(
+            title = state.draftTitle.trim(),
+            body = state.draftBody.trim(),
+            type = state.draftType,
+            destinationKind = state.draftDestination,
+            destinationRepo = state.draftRepoName.trim(),
+            draft = state.draftSpec,
+            knownRepos = knownRepos
+        )
+        state.draftWarnings = validation.warnings
+        state.draftError = if (validation.errors.isEmpty()) {
+            null
+        } else {
+            validation.errors.joinToString("\n")
+        }
+    }
+
     fun generateWithBee() {
-        val problem = validateChoices()
-        if (problem != null) {
-            state.draftError = problem
+        if (state.messages.isEmpty()) {
+            state.draftError = "Chat first, then draft the issue."
+            return
+        }
+        val repo = state.draftRepoName.trim()
+        if (repo.isEmpty() || !repo.matches(REPO_NAME_REGEX)) {
+            state.draftError =
+                "Enter a valid destination repo name first (Live plan)."
             return
         }
         val apiKey = try {
             store.getNvidiaKey()
         } catch (e: Exception) {
-            state.draftError = "Could not read the saved NVIDIA key: ${e.message}"
-            return
+            ""
         }
         if (apiKey.isBlank()) {
             state.draftError = "Add your NVIDIA API key in Settings first, " +
@@ -479,103 +1943,201 @@ private fun DraftPanel(
         }
         state.draftBusy = true
         state.draftError = null
-        val transcript = transcriptOf(state.messages).takeLast(60_000)
-        val prompt = "Turn the planning conversation below into a GitHub issue " +
-            "for the beehive worker bees.\n\n" +
-            "Output exactly this format and nothing else:\n" +
-            "First line: [beehive] <short app name>\n" +
-            "Second line: Type: ${state.draftType}\n" +
-            "Third line: Destination: ${state.draftDestination}:" +
-            "${state.draftRepoName.trim()}\n" +
-            "Then a blank line, then the full spec in English: purpose, screens, " +
-            "exact behavior, data, edge cases, design notes, and acceptance " +
-            "checks. Be precise and complete; the bees build only from this issue. " +
-            "Do not invent features that contradict the conversation.\n\n" +
-            "Conversation:\n$transcript"
+        state.critiqueNotes = emptyList()
         scope.launch {
             try {
-                val reply = Api.chat(
-                    apiKey = apiKey,
-                    messages = listOf(ChatTurn("user", prompt)),
-                    temperature = 0.3
-                )
-                val cleaned = reply.content
-                    .removePrefix("```")
-                    .removeSuffix("```")
-                    .trim()
-                val lines = cleaned.lines()
-                val titleIndex = lines.indexOfFirst {
-                    it.trim().startsWith("[beehive]")
+                suspend fun draftCall(fixNotes: String): DraftSpec {
+                    val reply = Api.chat(
+                        apiKey = apiKey,
+                        messages = listOf(
+                            ChatTurn(
+                                "user",
+                                draftPrompt(
+                                    transcript = transcript(),
+                                    plan = state.plan,
+                                    constitution = local.getConstitution(),
+                                    type = state.draftType,
+                                    destinationKind = state.draftDestination,
+                                    destinationRepo = repo,
+                                    fixNotes = fixNotes
+                                )
+                            )
+                        ),
+                        temperature = 0.3,
+                        thinking = ThinkingMode.FULL,
+                        responseSchema = draftSchema(),
+                        allowContinuation = true,
+                        onWaiting = { state.waitingText = it }
+                    )
+                    val json = extractJsonObject(reply.content)
+                        ?: throw ApiException(
+                            "The bee did not return a structured draft. " +
+                                "Try again or use Format locally."
+                        )
+                    return DraftSpec.fromJson(json)
                 }
-                if (titleIndex < 0) {
-                    state.draftError =
-                        "The bee did not return a [beehive] title. Try again " +
-                            "or use Format locally."
+
+                suspend fun critiqueCall(spec: DraftSpec): List<String> {
+                    val reply = Api.chat(
+                        apiKey = apiKey,
+                        messages = listOf(
+                            ChatTurn(
+                                "user",
+                                critiquePrompt(
+                                    transcript(),
+                                    org.json.JSONObject()
+                                        .put("title", spec.title)
+                                        .put("summary", spec.summary)
+                                        .put(
+                                            "requirements",
+                                            org.json.JSONArray(
+                                                spec.requirements
+                                            )
+                                        )
+                                        .put(
+                                            "acceptance_criteria",
+                                            org.json.JSONArray(
+                                                spec.acceptanceCriteria
+                                            )
+                                        )
+                                        .put(
+                                            "out_of_scope",
+                                            org.json.JSONArray(
+                                                spec.outOfScope
+                                            )
+                                        )
+                                        .put(
+                                            "assumptions",
+                                            org.json.JSONArray(
+                                                spec.assumptions
+                                            )
+                                        )
+                                        .toString()
+                                )
+                            )
+                        ),
+                        temperature = 0.1,
+                        thinking = ThinkingMode.FULL,
+                        responseSchema = critiqueSchema(),
+                        onWaiting = { state.waitingText = it }
+                    )
+                    val json = extractJsonObject(reply.content)
+                        ?: return emptyList()
+                    return json.stringList("problems").map { "Problem: $it" } +
+                        json.stringList("invented").map { "Invented: $it" } +
+                        json.stringList("missing").map { "Missing: $it" }
+                }
+
+                var spec = draftCall("")
+                val notes = critiqueCall(spec)
+                if (notes.isNotEmpty()) {
+                    // One auto-fix retry max, notes stay visible.
+                    spec = draftCall(notes.joinToString("\n"))
+                    state.critiqueNotes =
+                        listOf("Critic found issues; draft auto-fixed once:") +
+                            notes
                 } else {
-                    val title = lines[titleIndex].trim()
-                    val spec = lines.drop(titleIndex + 1).joinToString("\n")
-                    applyDraft(title, spec)
+                    state.critiqueNotes =
+                        listOf("Critic pass clean: nothing invented or missing.")
                 }
+                applySpec(spec)
+                val token = try {
+                    store.getGithubToken()
+                } catch (e: Exception) {
+                    ""
+                }
+                val knownRepos = Api.listOrgRepos(token)
+                    ?: Api.fetchProjects()?.map { project ->
+                        project.repo.substringAfterLast("/")
+                    }
+                validateNow(knownRepos)
             } catch (e: CancellationException) {
                 // ignore
             } catch (e: Exception) {
                 state.draftError = e.message ?: "Draft generation failed."
             } finally {
                 state.draftBusy = false
+                state.waitingText = null
             }
         }
     }
 
     fun formatLocally() {
-        val problem = validateChoices()
-        if (problem != null) {
-            state.draftError = problem
+        val plan = state.plan
+        if (plan == null || plan.isEmpty()) {
+            state.draftError =
+                "No live plan yet. Chat first, or generate with the bee."
+            return
+        }
+        val repo = state.draftRepoName.trim()
+        if (repo.isEmpty() || !repo.matches(REPO_NAME_REGEX)) {
+            state.draftError = "Enter a valid destination repo name first."
             return
         }
         state.draftError = null
-        val spec = "## Spec\n\nBuild the app planned in the conversation below. " +
-            "Follow it exactly; where it is silent, choose the simplest option " +
-            "that works.\n\n## Planning conversation\n\n" +
-            transcriptOf(state.messages)
-        applyDraft(state.draftRepoName.trim(), spec)
+        applySpec(
+            DraftSpec(
+                title = plan.name.ifBlank { repo },
+                type = state.draftType,
+                destinationKind = state.draftDestination,
+                destinationRepo = repo,
+                genre = plan.genre,
+                scopeSize = plan.scopeSize.ifBlank { "M" },
+                summary = plan.summary,
+                requirements = plan.coreFeatures,
+                acceptanceCriteria = plan.acceptanceCriteria,
+                outOfScope = plan.outOfScope,
+                later = plan.later,
+                assumptions = plan.assumptions,
+                openQuestions = plan.openQuestions,
+                designTokens = plan.design
+            )
+        )
+        validateNow(null)
     }
 
     fun sendIssue() {
-        val title = state.draftTitle.trim()
-        val body = state.draftBody.trim()
-        val expectedType = "Type: ${state.draftType}"
-        val expectedDestination = "Destination: ${state.draftDestination}:" +
-            state.draftRepoName.trim()
-        state.draftError = when {
-            title.isEmpty() || body.isEmpty() ->
-                "Generate or write the draft first."
-            !title.startsWith("[beehive]") ->
-                "The title must start with [beehive]."
-            !body.lines().any { it.trim() == expectedType } ->
-                "The body must contain the exact line \"$expectedType\". " +
-                    "Fix it or regenerate the draft."
-            !body.lines().any { it.trim() == expectedDestination } ->
-                "The body must contain the exact line \"$expectedDestination\". " +
-                    "Fix it or regenerate the draft."
-            else -> null
-        }
-        if (state.draftError != null) return
-
-        val token = try {
-            store.getGithubToken()
-        } catch (e: Exception) {
-            state.draftError = "Could not read the saved GitHub token: ${e.message}"
-            return
-        }
-        if (token.isBlank()) {
-            state.draftError = "Add your GitHub token in Settings first."
-            return
-        }
-        state.sendingIssue = true
-        state.sentIssue = null
         scope.launch {
+            val token = try {
+                store.getGithubToken()
+            } catch (e: Exception) {
+                ""
+            }
+            val knownRepos = Api.listOrgRepos(token)
+                ?: try {
+                    Api.fetchProjects()?.map { it.repo.substringAfterLast("/") }
+                } catch (e: Exception) {
+                    null
+                }
+            val validation = validateDraft(
+                title = state.draftTitle.trim(),
+                body = state.draftBody.trim(),
+                type = state.draftType,
+                destinationKind = state.draftDestination,
+                destinationRepo = state.draftRepoName.trim(),
+                draft = state.draftSpec,
+                knownRepos = knownRepos
+            )
+            state.draftWarnings = validation.warnings
+            if (!validation.ok) {
+                state.draftError = validation.errors.joinToString("\n")
+                return@launch
+            }
+            if (token.isBlank()) {
+                state.draftError = "Add your GitHub token in Settings first."
+                return@launch
+            }
+            state.sendingIssue = true
+            state.draftError = null
             try {
-                state.sentIssue = Api.createIssue(token, title, body)
+                state.sentIssue = Api.createIssue(
+                    token,
+                    state.draftTitle.trim(),
+                    state.draftBody.trim()
+                )
+                state.chatStatus = "building"
+                state.resultStatus = null
+                onSent()
             } catch (e: CancellationException) {
                 // ignore
             } catch (e: Exception) {
@@ -588,7 +2150,7 @@ private fun DraftPanel(
 
     Panel(
         modifier = Modifier
-            .width(440.dp)
+            .fillMaxWidth()
             .fillMaxHeight()
     ) {
         Column(
@@ -604,45 +2166,50 @@ private fun DraftPanel(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "Review and edit everything. The issue is sent only " +
-                    "when you press Send issue.",
+                text = "Structured spec with acceptance criteria, " +
+                    "critic-checked. Sent only when you press Send issue.",
                 color = BeeMuted,
                 fontSize = 13.sp,
                 lineHeight = 18.sp
             )
-            Spacer(Modifier.height(16.dp))
-
-            Text(text = "Type", color = BeeMuted, fontSize = 13.sp,
-                fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Row {
-                ChoiceChip(
-                    label = "Web",
-                    selected = state.draftType == "web"
-                ) { state.draftType = "web" }
-                Spacer(Modifier.width(8.dp))
-                ChoiceChip(
-                    label = "Android APK",
-                    selected = state.draftType == "android-apk"
-                ) { state.draftType = "android-apk" }
-            }
             Spacer(Modifier.height(14.dp))
 
-            Text(text = "Destination", color = BeeMuted, fontSize = 13.sp,
-                fontWeight = FontWeight.Bold)
+            Text(
+                "Type (your choice wins)",
+                color = BeeMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(6.dp))
             Row {
-                ChoiceChip(
-                    label = "New repo",
-                    selected = state.draftDestination == "new"
-                ) { state.draftDestination = "new" }
+                ChoiceChip("Web", state.draftType == "web") {
+                    state.draftType = "web"
+                }
                 Spacer(Modifier.width(8.dp))
                 ChoiceChip(
-                    label = "Existing repo",
-                    selected = state.draftDestination == "existing"
-                ) { state.draftDestination = "existing" }
+                    "Android APK",
+                    state.draftType == "android-apk"
+                ) { state.draftType = "android-apk" }
             }
             Spacer(Modifier.height(12.dp))
+            Text(
+                "Destination",
+                color = BeeMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            Row {
+                ChoiceChip("New repo", state.draftDestination == "new") {
+                    state.draftDestination = "new"
+                }
+                Spacer(Modifier.width(8.dp))
+                ChoiceChip(
+                    "Existing repo",
+                    state.draftDestination == "existing"
+                ) { state.draftDestination = "existing" }
+            }
+            Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = state.draftRepoName,
                 onValueChange = { state.draftRepoName = it },
@@ -656,7 +2223,11 @@ private fun DraftPanel(
 
             Row {
                 BeeButton(
-                    text = if (state.draftBusy) "Drafting..." else "Generate with bee",
+                    text = if (state.draftBusy) {
+                        "Drafting..."
+                    } else {
+                        "Generate with bee"
+                    },
                     enabled = !state.draftBusy
                 ) { generateWithBee() }
                 Spacer(Modifier.width(8.dp))
@@ -675,14 +2246,48 @@ private fun DraftPanel(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "The planning bee is writing the issue...",
+                        state.waitingText
+                            ?: "Planning bee writes, critic checks...",
                         color = BeeMuted,
                         fontSize = 14.sp
                     )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            if (state.critiqueNotes.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                Panel(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "Critic check",
+                        color = BeeYellow,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    for (note in state.critiqueNotes) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "- $note",
+                            color = BeeMuted,
+                            fontSize = 13.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                }
+            }
+            if (state.draftWarnings.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                for (warning in state.draftWarnings) {
+                    Text(
+                        "Warning: $warning",
+                        color = BeeYellow,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
             OutlinedTextField(
                 value = state.draftTitle,
                 onValueChange = { state.draftTitle = it },
@@ -696,8 +2301,13 @@ private fun DraftPanel(
             OutlinedTextField(
                 value = state.draftBody,
                 onValueChange = { state.draftBody = it },
-                label = { Text("Body (Type, Destination, full spec)", color = BeeMuted) },
-                minLines = 10,
+                label = {
+                    Text(
+                        "Body (Type, Destination, full spec)",
+                        color = BeeMuted
+                    )
+                },
+                minLines = 12,
                 modifier = Modifier.fillMaxWidth(),
                 colors = beeTextFieldColors()
             )
@@ -710,7 +2320,8 @@ private fun DraftPanel(
             state.sentIssue?.let { issue ->
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "Issue #${issue.number} sent. The bees can start.",
+                    text = "Issue #${issue.number} sent. The bees can " +
+                        "start. Result card is in the chat.",
                     color = BeeGreen,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -721,7 +2332,9 @@ private fun DraftPanel(
                         text = issue.htmlUrl,
                         color = BeeYellow,
                         fontSize = 13.sp,
-                        modifier = Modifier.clickable { onOpenUrl(issue.htmlUrl) }
+                        modifier = Modifier.clickable {
+                            onOpenUrl(issue.htmlUrl)
+                        }
                     )
                 }
             }
@@ -734,12 +2347,6 @@ private fun DraftPanel(
         }
     }
 }
-
-private fun transcriptOf(messages: List<ChatTurn>): String =
-    messages.joinToString("\n\n") { turn ->
-        val who = if (turn.role == "user") "User" else "Planning bee"
-        "$who: ${turn.content}"
-    }
 
 @Composable
 fun beeTextFieldColors() = OutlinedTextFieldDefaults.colors(

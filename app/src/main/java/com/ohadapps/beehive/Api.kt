@@ -16,7 +16,14 @@ data class ChatTurn(
     val reasoning: String? = null
 )
 
-data class ChatReply(val content: String, val reasoning: String?)
+data class ChatReply(
+    val content: String,
+    val reasoning: String?,
+    val finishReason: String = ""
+)
+
+/** Thinking effort per stage: chat is light, draft/critique think fully. */
+enum class ThinkingMode { LOW, FULL, OFF }
 
 data class CreatedIssue(val number: Int, val htmlUrl: String)
 
@@ -51,6 +58,9 @@ data class HiveStatus(
     val issueNumber: Int = 0,
     val result: String = "",
     val judge: String = "",
+    val destination: String = "",
+    val type: String = "",
+    val site: String = "",
     val fallbacks: List<String> = emptyList()
 )
 
@@ -61,7 +71,7 @@ data class ProjectItem(
     val unjudged: Boolean
 )
 
-class ApiException(message: String) : Exception(message)
+class ApiException(message: String, val code: Int = 0) : Exception(message)
 
 /**
  * All network access for beehive: NVIDIA chat completions and the GitHub API.
@@ -71,6 +81,7 @@ class ApiException(message: String) : Exception(message)
 object Api {
 
     const val MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
+    const val VISION_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
     // NVIDIA allows 40 requests/minute on the account. The app chat
     // self-limits to 20/minute, leaving headroom for a factory run
@@ -107,12 +118,120 @@ object Api {
 
     // ------------------------------------------------------------------ chat
 
+    /**
+     * One non-streaming completion with retry on 429/5xx (backoff + jitter,
+     * waiting state reported through [onWaiting], never a silent drop).
+     * [responseSchema] switches to hosted json_schema structured output
+     * (probed live 2027-01-01: works; nvext.guided_json is rejected).
+     * finish_reason=length auto-continues when [allowContinuation].
+     */
     suspend fun chat(
         apiKey: String,
         messages: List<ChatTurn>,
-        temperature: Double = 0.6
-    ): ChatReply = withContext(Dispatchers.IO) {
-        acquireChatSlot() // self-limit 20/min, queues instead of dropping
+        temperature: Double = 0.8,
+        thinking: ThinkingMode = ThinkingMode.LOW,
+        model: String = MODEL,
+        responseSchema: JSONObject? = null,
+        maxTokens: Int = 16384,
+        allowContinuation: Boolean = false,
+        onWaiting: ((String?) -> Unit)? = null
+    ): ChatReply {
+        var history = messages
+        var combined = ""
+        var reasoningAll: String? = null
+        repeat(4) { part ->
+            val reply = chatOnceWithRetry(
+                apiKey, history, temperature, thinking, model,
+                responseSchema, maxTokens, onWaiting
+            )
+            combined += reply.content
+            if (!reply.reasoning.isNullOrBlank()) {
+                reasoningAll = ((reasoningAll ?: "") + reply.reasoning)
+            }
+            if (reply.finishReason != "length" || !allowContinuation) {
+                return ChatReply(combined.trim(), reasoningAll, reply.finishReason)
+            }
+            // Continue exactly where it stopped instead of restarting.
+            history = history + ChatTurn("assistant", reply.content) +
+                ChatTurn(
+                    "user",
+                    "Continue exactly where you stopped. Do not repeat " +
+                        "anything, do not restart, just continue."
+                )
+            if (part == 3) {
+                return ChatReply(
+                    combined.trim() + "\n\n[Reply truncated at the token limit.]",
+                    reasoningAll, "length"
+                )
+            }
+        }
+        return ChatReply(combined.trim(), reasoningAll, "length")
+    }
+
+    private suspend fun chatOnceWithRetry(
+        apiKey: String,
+        messages: List<ChatTurn>,
+        temperature: Double,
+        thinking: ThinkingMode,
+        model: String,
+        responseSchema: JSONObject?,
+        maxTokens: Int,
+        onWaiting: ((String?) -> Unit)?
+    ): ChatReply {
+        var attempt = 0
+        while (true) {
+            try {
+                val reply = chatOnce(
+                    apiKey, messages, temperature, thinking, model,
+                    responseSchema, maxTokens
+                )
+                onWaiting?.invoke(null)
+                return reply
+            } catch (e: ApiException) {
+                attempt++
+                val retryable = e.code == 429 || e.code in 500..599
+                if (!retryable || attempt > 4) {
+                    onWaiting?.invoke(null)
+                    throw e
+                }
+                val backoffMs = minOf(30_000L, 2_000L shl (attempt - 1)) +
+                    (0..1000).random()
+                onWaiting?.invoke(
+                    if (e.code == 429) {
+                        "Waiting for quota (40/min), retrying in " +
+                            "${backoffMs / 1000}s..."
+                    } else {
+                        "NVIDIA hiccup (HTTP ${e.code}), retrying in " +
+                            "${backoffMs / 1000}s..."
+                    }
+                )
+                delay(backoffMs)
+            }
+        }
+    }
+
+    private fun thinkingKwargs(mode: ThinkingMode): JSONObject = when (mode) {
+        // low_effort is accepted by the hosted API (probed 2027-01-01);
+        // its effect on reasoning length was not measurable, but it is
+        // harmless and matches NVIDIA's documented low-effort mode.
+        ThinkingMode.LOW -> JSONObject()
+            .put("enable_thinking", true)
+            .put("low_effort", true)
+        ThinkingMode.FULL -> JSONObject()
+            .put("enable_thinking", true)
+            .put("reasoning_budget", 8192)
+        ThinkingMode.OFF -> JSONObject().put("enable_thinking", false)
+    }
+
+    private fun chatBody(
+        messages: List<ChatTurn>,
+        temperature: Double,
+        thinking: ThinkingMode,
+        model: String,
+        responseSchema: JSONObject?,
+        maxTokens: Int,
+        stream: Boolean
+    ): JSONObject {
         val msgs = JSONArray()
         for (turn in messages) {
             msgs.put(
@@ -122,18 +241,42 @@ object Api {
             )
         }
         val body = JSONObject()
-            .put("model", MODEL)
+            .put("model", model)
             .put("messages", msgs)
             .put("temperature", temperature)
-            .put("max_tokens", 16384)
-            .put("stream", false)
-            .put(
-                "chat_template_kwargs",
-                JSONObject()
-                    .put("enable_thinking", true)
-                    .put("reasoning_budget", 8192)
+            .put("top_p", 0.95)
+            .put("max_tokens", maxTokens)
+            .put("stream", stream)
+            .put("chat_template_kwargs", thinkingKwargs(thinking))
+        if (responseSchema != null) {
+            body.put(
+                "response_format", JSONObject()
+                    .put("type", "json_schema")
+                    .put(
+                        "json_schema", JSONObject()
+                            .put("name", "beehive_structured")
+                            .put("schema", responseSchema)
+                            .put("strict", true)
+                    )
             )
+        }
+        return body
+    }
 
+    private suspend fun chatOnce(
+        apiKey: String,
+        messages: List<ChatTurn>,
+        temperature: Double,
+        thinking: ThinkingMode,
+        model: String,
+        responseSchema: JSONObject?,
+        maxTokens: Int
+    ): ChatReply = withContext(Dispatchers.IO) {
+        acquireChatSlot() // self-limit 20/min, queues instead of dropping
+        val body = chatBody(
+            messages, temperature, thinking, model,
+            responseSchema, maxTokens, stream = false
+        )
         val text = http(
             method = "POST",
             url = NVIDIA_URL,
@@ -145,7 +288,6 @@ object Api {
             body = body.toString(),
             readTimeoutMs = 600_000
         )
-
         val root = JSONObject(text)
         val choices = root.optJSONArray("choices")
             ?: throw ApiException("NVIDIA returned no choices.")
@@ -154,7 +296,6 @@ object Api {
             ?: throw ApiException("NVIDIA returned an empty choice.")
         val message = choice.optJSONObject("message")
             ?: throw ApiException("NVIDIA returned no message.")
-
         var content = messageText(message.opt("content"))
         val reasoning = message.pick("reasoning_content", "reasoning")
             .ifBlank { null }
@@ -165,11 +306,278 @@ object Api {
                 throw ApiException("NVIDIA returned an empty answer.")
             }
         }
-        if (choice.optString("finish_reason") == "length") {
-            content += "\n\n[Reply truncated at the token limit.]"
-        }
-        ChatReply(content.trim(), reasoning)
+        ChatReply(
+            content.trim(), reasoning,
+            choice.optString("finish_reason")
+        )
     }
+
+    /**
+     * Streaming completion (SSE). [onDelta] receives (contentDelta,
+     * reasoningDelta) as tokens arrive. Retry happens only before the
+     * first token; a partial stream is never silently retried. Cancelling
+     * the coroutine disconnects via [cancelActiveStream].
+     */
+    suspend fun chatStream(
+        apiKey: String,
+        messages: List<ChatTurn>,
+        temperature: Double = 0.8,
+        thinking: ThinkingMode = ThinkingMode.LOW,
+        onWaiting: ((String?) -> Unit)? = null,
+        onDelta: (String, String) -> Unit
+    ): ChatReply {
+        var attempt = 0
+        while (true) {
+            var gotToken = false
+            try {
+                val reply = chatStreamOnce(apiKey, messages, temperature, thinking) {
+                        contentDelta, reasoningDelta ->
+                    gotToken = true
+                    onDelta(contentDelta, reasoningDelta)
+                }
+                onWaiting?.invoke(null)
+                return reply
+            } catch (e: ApiException) {
+                attempt++
+                val retryable = !gotToken &&
+                    (e.code == 429 || e.code in 500..599)
+                if (!retryable || attempt > 4) {
+                    onWaiting?.invoke(null)
+                    throw e
+                }
+                val backoffMs = minOf(30_000L, 2_000L shl (attempt - 1)) +
+                    (0..1000).random()
+                onWaiting?.invoke(
+                    if (e.code == 429) {
+                        "Waiting for quota (40/min), retrying in " +
+                            "${backoffMs / 1000}s..."
+                    } else {
+                        "NVIDIA hiccup (HTTP ${e.code}), retrying in " +
+                            "${backoffMs / 1000}s..."
+                    }
+                )
+                delay(backoffMs)
+            }
+        }
+    }
+
+    @Volatile
+    private var activeStreamConnection: HttpURLConnection? = null
+
+    /** Disconnects the in-flight stream, if any (Stop button). */
+    fun cancelActiveStream() {
+        try {
+            activeStreamConnection?.disconnect()
+        } catch (ignored: Exception) {
+            // already closed
+        }
+        activeStreamConnection = null
+    }
+
+    private suspend fun chatStreamOnce(
+        apiKey: String,
+        messages: List<ChatTurn>,
+        temperature: Double,
+        thinking: ThinkingMode,
+        onDelta: (String, String) -> Unit
+    ): ChatReply = withContext(Dispatchers.IO) {
+        acquireChatSlot()
+        val body = chatBody(
+            messages, temperature, thinking, MODEL,
+            responseSchema = null, maxTokens = 16384, stream = true
+        )
+        var connection: HttpURLConnection? = null
+        try {
+            connection = URL(NVIDIA_URL).openConnection() as HttpURLConnection
+            activeStreamConnection = connection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 30_000
+            connection.readTimeout = 300_000
+            connection.setRequestProperty("User-Agent", "beehive-android/0.2.0")
+            connection.setRequestProperty("Authorization", "Bearer $apiKey")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "text/event-stream")
+            connection.doOutput = true
+            connection.outputStream.use { out ->
+                out.write(body.toString().toByteArray(Charsets.UTF_8))
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val text = connection.errorStream
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                throw ApiException("HTTP $code: ${errorMessage(text)}", code)
+            }
+            val content = StringBuilder()
+            val reasoning = StringBuilder()
+            var finishReason = ""
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    val trimmed = line.trim()
+                    if (!trimmed.startsWith("data:")) continue
+                    val data = trimmed.removePrefix("data:").trim()
+                    if (data == "[DONE]") break
+                    val chunk = try {
+                        JSONObject(data)
+                    } catch (ignored: Exception) {
+                        continue
+                    }
+                    val choice = chunk.optJSONArray("choices")
+                        ?.optJSONObject(0) ?: continue
+                    val delta = choice.optJSONObject("delta") ?: continue
+                    val contentDelta = messageText(delta.opt("content"))
+                    val reasoningDelta =
+                        delta.pick("reasoning_content", "reasoning")
+                    if (contentDelta.isNotEmpty() || reasoningDelta.isNotEmpty()) {
+                        content.append(contentDelta)
+                        reasoning.append(reasoningDelta)
+                        withContext(Dispatchers.Main) {
+                            onDelta(contentDelta, reasoningDelta)
+                        }
+                    }
+                    val finish = choice.optString("finish_reason")
+                    if (finish.isNotBlank() && finish != "null") {
+                        finishReason = finish
+                    }
+                }
+            }
+            if (content.isBlank() && reasoning.isBlank()) {
+                throw ApiException("NVIDIA returned an empty answer.")
+            }
+            ChatReply(
+                content.toString().trim(),
+                reasoning.toString().ifBlank { null },
+                finishReason
+            )
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: IOException) {
+            throw ApiException(
+                "Network error: ${e.message ?: e.javaClass.simpleName}"
+            )
+        } finally {
+            if (activeStreamConnection === connection) {
+                activeStreamConnection = null
+            }
+            connection?.disconnect()
+        }
+    }
+
+    /**
+     * Describes an attached image with the vision model (Ultra is
+     * text-only). Returns structured English text for the plan.
+     * A 503 from NVIDIA image screening surfaces as a visible error.
+     */
+    suspend fun describeImage(
+        apiKey: String,
+        jpegBase64: String,
+        focus: String,
+        onWaiting: ((String?) -> Unit)? = null
+    ): String {
+        val prompt = "Describe this image as a design reference for an app " +
+            "spec. Focus on: $focus. Output short English sections: " +
+            "Layout, Colors (hex estimates with roles), Components, " +
+            "Typography, Text visible. Values only, no praise."
+        // Vision needs a content array; build the body manually.
+        var attempt = 0
+        while (true) {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    acquireChatSlot()
+                    val content = JSONArray()
+                        .put(
+                            JSONObject().put("type", "text")
+                                .put("text", prompt)
+                        )
+                        .put(
+                            JSONObject().put("type", "image_url").put(
+                                "image_url", JSONObject().put(
+                                    "url",
+                                    "data:image/jpeg;base64,$jpegBase64"
+                                )
+                            )
+                        )
+                    val body = JSONObject()
+                        .put("model", VISION_MODEL)
+                        .put(
+                            "messages", JSONArray().put(
+                                JSONObject().put("role", "user")
+                                    .put("content", content)
+                            )
+                        )
+                        .put("temperature", 0.6)
+                        .put("max_tokens", 2048)
+                        .put("stream", false)
+                        .put(
+                            "chat_template_kwargs",
+                            JSONObject().put("enable_thinking", false)
+                        )
+                    http(
+                        method = "POST",
+                        url = NVIDIA_URL,
+                        headers = mapOf(
+                            "Authorization" to "Bearer $apiKey",
+                            "Content-Type" to "application/json",
+                            "Accept" to "application/json"
+                        ),
+                        body = body.toString(),
+                        readTimeoutMs = 180_000
+                    )
+                }
+                onWaiting?.invoke(null)
+                val message = JSONObject(text).optJSONArray("choices")
+                    ?.optJSONObject(0)?.optJSONObject("message")
+                    ?: throw ApiException("Vision model returned no message.")
+                val described = messageText(message.opt("content")).trim()
+                if (described.isBlank()) {
+                    throw ApiException("Vision model returned an empty description.")
+                }
+                return described
+            } catch (e: ApiException) {
+                attempt++
+                val retryable = e.code == 429
+                if (!retryable || attempt > 3) {
+                    onWaiting?.invoke(null)
+                    if (e.code == 503) {
+                        throw ApiException(
+                            "Image screening is unavailable right now " +
+                                "(NVIDIA 503, known issue). The image was " +
+                                "not described; try again later or describe " +
+                                "it in words.",
+                            503
+                        )
+                    }
+                    throw e
+                }
+                onWaiting?.invoke("Waiting for quota (40/min), retrying...")
+                delay(3_000L * attempt + (0..1000).random())
+            }
+        }
+    }
+
+    /** Repo names in the org, or null when the token cannot list them. */
+    suspend fun listOrgRepos(githubToken: String): List<String>? =
+        withContext(Dispatchers.IO) {
+            try {
+                val text = http(
+                    method = "GET",
+                    url = "$GITHUB_API/orgs/Ohad-apps/repos" +
+                        "?per_page=100&type=all",
+                    headers = githubHeaders(githubToken),
+                    body = null,
+                    readTimeoutMs = 30_000
+                )
+                val arr = JSONArray(text)
+                val names = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val name = arr.optJSONObject(i)?.optString("name") ?: ""
+                    if (name.isNotBlank()) names.add(name)
+                }
+                names
+            } catch (e: Exception) {
+                null // scoped token may not list the org; caller warns
+            }
+        }
 
     private fun messageText(value: Any?): String = when (value) {
         is String -> value
@@ -374,6 +782,9 @@ object Api {
             issueNumber = issueNumber,
             result = root.optString("result"),
             judge = root.optString("judge"),
+            destination = root.optString("destination"),
+            type = root.optString("type"),
+            site = root.optString("site"),
             fallbacks = fallbacks
         )
     }
@@ -477,7 +888,7 @@ object Api {
             connection.requestMethod = method
             connection.connectTimeout = 30_000
             connection.readTimeout = readTimeoutMs
-            connection.setRequestProperty("User-Agent", "beehive-android/0.1.0")
+            connection.setRequestProperty("User-Agent", "beehive-android/0.2.0")
             for ((key, value) in headers) connection.setRequestProperty(key, value)
             if (body != null) {
                 connection.doOutput = true
@@ -493,7 +904,7 @@ object Api {
             }
             val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             if (code !in 200..299) {
-                throw ApiException("HTTP $code: ${errorMessage(text)}")
+                throw ApiException("HTTP $code: ${errorMessage(text)}", code)
             }
             return text
         } catch (e: ApiException) {
