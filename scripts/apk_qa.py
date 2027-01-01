@@ -64,12 +64,19 @@ def run_qa(out_dir=OUT, screenshot_fn=None, judge_fn=None, log=log):
             log(f"apk-qa: emulator visual QA SKIPPED (visible): {detail}")
             return write_verdict(out_dir, {
                 "qa_status": "skip", "judged": False,
+                "failure": {"category": "infra", "stage": "apk-qa",
+                            "detail": detail[:400],
+                            "retryable": True},
                 "apk_visual_qa": f"skipped: {detail}",
                 "judge": f"unjudged: APK visual QA skipped: {detail}"})
         if qa_status == "crash":
             log(f"apk-qa: app FAILED in emulator (visible): {detail}")
             return write_verdict(out_dir, {
                 "qa_status": "crash", "judged": False,
+                "failure": {"category": "model-fixable",
+                            "stage": "apk-qa",
+                            "detail": detail[:400],
+                            "retryable": False},
                 "apk_visual_qa": f"failed: {detail}",
                 "judge": f"APK visual QA failed: {detail}"})
         # Screenshot captured: same visual judge as the web path
@@ -79,24 +86,44 @@ def run_qa(out_dir=OUT, screenshot_fn=None, judge_fn=None, log=log):
             judge_fn = factory.visual_judge
         verdict, judged = judge_fn(shot, design, genre=genre,
                                    issue=issue)
-        if judged:
-            failed = verdict.strip().upper().startswith("FAIL")
+        if verdict.startswith("judge-fatal:"):
+            log(f"apk-qa: visual judge FATAL (visible): {verdict}")
+            return write_verdict(out_dir, {
+                "qa_status": "fail", "judged": False,
+                "failure": {"category": "fatal", "stage": "apk-qa",
+                            "detail": verdict[:400],
+                            "retryable": False},
+                "apk_visual_qa": detail,
+                "judge": verdict[:1000]})
+        parsed = gates.parse_judge_verdict(verdict) if judged \
+            else "unjudged"
+        if judged and parsed in ("pass", "fail"):
+            failed = parsed == "fail"
             log(f"apk-qa: visual judge {'FAIL' if failed else 'PASS'}")
             return write_verdict(out_dir, {
                 "qa_status": "fail" if failed else "pass",
                 "judged": True,
                 "apk_visual_qa": detail,
                 "judge": verdict[:1000]})
+        if judged:
+            # Empty/malformed verdict: unjudged, never a pass.
+            verdict = ("unjudged: visual judge reply was empty or "
+                       "malformed (no exact PASS/FAIL first line)")
         log(f"apk-qa: visual judge unavailable (visible): {verdict}")
         return write_verdict(out_dir, {
             "qa_status": "skip", "judged": False,
+            "failure": {"category": "transient", "stage": "apk-qa",
+                        "detail": verdict[:400], "retryable": True},
             "apk_visual_qa": detail,
-            "judge": "unjudged: " + verdict[:500]})
+            "judge": verdict[:600] if verdict.startswith("unjudged:")
+                     else "unjudged: " + verdict[:500]})
     except Exception as e:
         detail = f"apk-qa error ({type(e).__name__}: {str(e)[:300]})"
         log(f"apk-qa: SKIPPED (visible): {detail}")
         return write_verdict(out_dir, {
             "qa_status": "skip", "judged": False,
+            "failure": {"category": "infra", "stage": "apk-qa",
+                        "detail": detail[:400], "retryable": True},
             "apk_visual_qa": f"skipped: {detail}",
             "judge": f"unjudged: APK visual QA skipped: {detail}"})
 
