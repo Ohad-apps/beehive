@@ -26,5 +26,15 @@
   "repo": "https://github.com/Ohad-apps/wingsuit-run",
   "unjudged": true,
   "issue": 4
+ },
+ {
+  "name": "bee-unit-converter",
+  "site": "https://ohad-apps.github.io/bee-unit-converter/",
+  "repo": "https://github.com/Ohad-apps/bee-unit-converter",
+  "unjudged": true,
+  "issue": 6,
+  "repair_rounds": 1,
+  "acceptance_scenarios": 5,
+  "nvidia_requests": 44
  }
 ]
