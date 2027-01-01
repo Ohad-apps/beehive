@@ -673,6 +673,13 @@ def progress_changed(before_state, after_state, before_text, after_text):
 SCENARIO_ACTIONS = {"click", "fill", "select", "press", "wait", "assertText",
                     "assertVisible", "assertNotVisible", "assertState"}
 
+def _is_number(v):
+    try:
+        float(str(v).strip())
+        return True
+    except Exception:
+        return False
+
 def validate_scenarios(data):
     """Schema-check a sealed acceptance list. Returns
     (scenarios, problems); problems name the schema fault only."""
@@ -706,6 +713,27 @@ def validate_scenarios(data):
                 f"Fix: every scenario must assert an observable "
                 f"outcome (assertText/assertVisible/"
                 f"assertNotVisible/assertState).")
+            continue
+        bad_fill = [st for st in sc["steps"]
+                    if st.get("action") == "fill"
+                    and st.get("role") == "spinbutton"
+                    and not _is_number(st.get("value"))]
+        if bad_fill:
+            problems.append(
+                f"scenario[{sc.get('id', i)}]: fill with "
+                f"non-numeric value into a spinbutton (number "
+                f"input) is impossible in a browser. Fix: invalid-"
+                f"input scenarios need a planned text input "
+                f"(role textbox), or drop the scenario.")
+            continue
+        bad_name = [st for st in sc["steps"]
+                    if st.get("role")
+                    and str(st.get("name") or "")[:1] in ("#", ".")]
+        if bad_name:
+            problems.append(
+                f"scenario[{sc.get('id', i)}]: role target name "
+                f"looks like a CSS selector. Fix: name is the "
+                f"exact accessible label text, never an id/class.")
             continue
         if any(st.get("action") == "click"
                and st.get("role") == "option" for st in sc["steps"]):
