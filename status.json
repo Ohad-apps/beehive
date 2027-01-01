@@ -1,27 +1,27 @@
 {
- "issue": 3,
- "title": "[beehive] benchmark: Tap Target APK",
- "type": "android-apk",
- "destination": "new:beehive-benchmark-taptarget",
+ "issue": 4,
+ "title": "[beehive] wingsuit-run: Endless Third-Person Wingsuit Flight",
+ "type": "web",
+ "destination": "new:wingsuit-run",
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 59.1,
-   "thinking": "The user wants a design spec for a simple Android reaction game (Tap Target) that will be built as an APK for benchmarking. The spec must be detailed enough for an engineer to build without guessing. It's a game genre, so I need to include mandatory sections: Core loop, Balance numbers (at least 3 numbers with units), Difficulty curve, Win/lose conditions.\n\nThe product request already provides most of the details. I need to structure this into a design spec with screens, layout, visual language, controls, interactions, states, and what's visible without scrolling. Must fit phone 390x844 and tablet 1280x800 (landscape). Since it's landscape, the phone dimensions would be 844x390 (width x height) and tablet 1280x800.\n\nThe game is a single screen: game screen with target, score, timer, and game over overlay. No scrolling needed.\n\nLet me organize:\n\n1. Genre-pack classification: game\n2. Mandatory sections: Core loop, Balance numbers, Difficulty curve, Win/lose\n3. Screens: only one screen (GameScreen) with two states: playing and game-over overlay.\n4. Layout: exact regions and hierarchy for both phone and tablet landscape.\n5. Visual language: colors, typography, spacing.\n6. Controls: target (tap area), restart button.\n7. Interactions: tap target, tap restart, timer tick.\n8. States: initial, playing, game-over (win/lose), loading? (none), error? (none), empty? (none).\n9. What must be visible without scrolling: everything.\n\nI'll write in English, no code, but precise.\n\nLet's start."
+   "seconds": 130.4,
+   "thinking": "The user wants a detailed design spec for a wingsuit flight game. Let me analyze the requirements carefully and create a comprehensive design document.\n\nKey points from the requirements:\n- Endless third-person wingsuit flight\n- Tablet tilt controls (DeviceOrientationEvent)\n- Procedural mountain terrain\n- Distance scoring with high score persistence\n- Specific physics parameters\n- Specific performance targets\n- No gradients, glows, generic cards, sounds, external assets\n- Landscape tablet only (390x844 phone, 1280x800 tablet)\n- Genre: game, so need Core loop, Balance numbers, Difficulty curve, Win/lose\n\nLet me structure the design spec with:\n1. Genre classification and mandatory sections\n2. Screen hierarchy and layout\n3. Visual language (colors, typography, spacing)\n4. Controls and interactions\n5. States (loading, playing, collision, run-end, permission)\n6. Camera and physics details\n7. Terrain generation specifics\n8. Scoring and persistence\n9. Edge cases\n\nI need to be very specific about layout regions, control placements, and exact measurements."
   },
   "engineer": {
    "state": "done",
-   "seconds": 29.5,
-   "thinking": "The user wants a build plan for an Android APK benchmark game called \"Tap Target\". The design spec is very detailed. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. Since it's an android-apk, the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\n\nI must include the genre checklist (game: core loop, balance numbers with units, difficulty curve, reachable win/lose, restart) and layout checks at 390x844 and 1280x800: no overlapping controls/panels, no empty panels, primary control above the fold, canvas/scene drawn immediately on load.\n\nNo code, only the plan.\n\nLet me structure the response accordingly."
+   "seconds": 90.9,
+   "thinking": "The user wants a build plan for a web-based wingsuit flight game based on the detailed design spec. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. No code, only the plan.\n\nKey constraints:\n- Web app: files are exactly index.html, style.css, app.js\n- Must include genre checklist (game: core loop, balance numbers with units, difficulty curve, reachable win/lose, restart)\n- Layout checks at 390x844 and 1280x800: no overlapping controls/panels, no empty panels, primary control above fold, canvas/scene drawn immediately on load\n- Acceptance checks must be verifiable by clicking and measuring\n\nLet me structure the build plan according to the requirements."
   },
   "programmer": {
    "state": "done",
-   "seconds": 234.1,
-   "thinking": "reasoning chars: 0, steps: 3"
+   "seconds": 602.4,
+   "thinking": "reasoning chars: 0, steps: 9"
   },
   "critic": {
    "state": "done",
-   "seconds": 234.1,
+   "seconds": 602.4,
    "thinking": ""
   }
  },
@@ -29,16 +29,16 @@
  "judge": "unjudged: visual judge unavailable (HTTP 503): {\"error\":{\"message\":\"content safety screening is temporarily unavailable\"}}",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
  "genre": "game",
- "apk_visual_qa": "screenshot captured in emulator (23056 bytes)",
+ "apk_visual_qa": "",
  "fallbacks": [],
  "warnings": [],
- "started": 1798804911,
+ "started": 1798827622,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 19,
-  "peak_per_minute": 7,
+  "requests_total": 50,
+  "peak_per_minute": 13,
   "queued_wait_s": 0.0,
-  "in_window_now": 6
+  "in_window_now": 11
  },
- "site": "https://github.com/Ohad-apps/beehive-benchmark-taptarget"
+ "site": "https://ohad-apps.github.io/wingsuit-run/"
 }
