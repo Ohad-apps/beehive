@@ -587,21 +587,31 @@ def main_inner():
         if not acc_problems:
             acc_problems = gates.scenario_plan_problems(
                 acceptance, plan)
-        if acc_problems:
-            # One engineer-only repair for the sealed block; the
-            # programmer never sees it either way.
-            log("engineer bee: sealed acceptance invalid: "
+        for repair_attempt in range(2):
+            if not acc_problems:
+                break
+            # Engineer-only repair: full revised plan, because a
+            # label-contract fault can only be fixed by amending
+            # the plan prose (or the targets), not by re-emitting
+            # scenarios alone. The programmer never sees either.
+            log("engineer bee: sealed acceptance invalid "
+                f"(repair {repair_attempt + 1}/2): "
                 + "; ".join(acc_problems))
-            fix = run_bee("engineer", lambda: Bee("engineer").call(
+            raw_plan = run_bee("engineer", lambda: Bee("engineer").call(
                 ENGINEER_SYS,
-                "Your plan's sealed acceptance block was invalid: "
-                + "; ".join(acc_problems)
-                + "\nReply with ONLY one fenced beehive-scenarios "
-                  "JSON array (3-8 scenarios) for this plan.\n"
+                "Your previous plan's sealed acceptance was "
+                "invalid: " + "; ".join(acc_problems)
+                + "\nReply with the FULL revised build plan "
+                  "ending with exactly one fenced "
+                  "beehive-scenarios JSON array (3-8 scenarios, "
+                  "valid JSON). Every scenario target label must "
+                  "appear verbatim in the plan prose as required "
+                  "exact text.\n"
                 + f"Product request:\n{title}\n\n{body}\n\n"
-                  f"Design spec:\n{design}\n\nPlan:\n{plan}"))
-            _, acceptance, acc_problems = gates.extract_scenarios(
-                fix)
+                  f"Design spec:\n{design}\n\n"
+                  f"Previous plan:\n{plan}"))
+            plan, acceptance, acc_problems = \
+                gates.extract_scenarios(raw_plan)
             if not acc_problems:
                 acc_problems = gates.scenario_plan_problems(
                     acceptance, plan)
