@@ -343,7 +343,8 @@ if have_playwright:
         # click gate: continuously-animated but enabled/unobstructed
         # button passes via force click, warning recorded, no defect
         animated_app = {
-            "index.html": ("<main><h1>Game</h1>"
+            "index.html": ("<link rel='stylesheet' href='style.css'>"
+                           "<main><h1>Game</h1>"
                            "<button id='pulseBtn' style='width:160px;"
                            "height:48px;margin-left:40px;animation:pulse "
                            "0.4s linear infinite'>Play</button>"
