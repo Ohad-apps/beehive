@@ -557,10 +557,10 @@ with tempfile.TemporaryDirectory() as td:
     # screenshot ok + judge PASS / FAIL / 503
     ok_shot = lambda *a, **k: ("ok", "screenshot captured (12345 bytes)")
     v = apk_qa.run_qa(out, log=lambda *a: None, screenshot_fn=ok_shot,
-                      judge_fn=lambda *a, **k: ("PASS looks right", True))
+                      judge_fn=lambda *a, **k: ("PASS\nlooks right", True))
     assert v["qa_status"] == "pass" and v["judged"], v
     v = apk_qa.run_qa(out, log=lambda *a: None, screenshot_fn=ok_shot,
-                      judge_fn=lambda *a, **k: ("FAIL blank board", True))
+                      judge_fn=lambda *a, **k: ("FAIL\nblank board", True))
     assert v["qa_status"] == "fail" and v["judged"], v
     v = apk_qa.run_qa(
         out, log=lambda *a: None, screenshot_fn=ok_shot,
@@ -581,12 +581,12 @@ def apk_status():
 
 st = publish_mod.apply_qa_verdict(apk_status(), {
     "qa_status": "pass", "judged": True, "apk_visual_qa": "shot ok",
-    "judge": "PASS looks right"})
+    "judge": "PASS\nlooks right"})
 assert st["result"] == "built, ready to publish"
 assert not publish_mod.is_unjudged(st) and st["judge"].startswith("PASS")
 st = publish_mod.apply_qa_verdict(apk_status(), {
     "qa_status": "fail", "judged": True, "apk_visual_qa": "shot ok",
-    "judge": "FAIL blank board"})
+    "judge": "FAIL\nblank board"})
 assert st["result"].startswith("apk visual QA fail"), st
 assert st["bees"]["critic"]["state"] == "failed"
 st = publish_mod.apply_qa_verdict(apk_status(), {
