@@ -717,7 +717,12 @@ if have_playwright:
             '"Given timer, When Start, Then timer decreases","steps":'
             '[{"action":"click","role":"button","name":"Start"},'
             '{"action":"wait","ms":1600},'
-            '{"action":"assertState","path":"timer","gt":0}]}]\n```')
+            '{"action":"assertState","path":"timer","gt":0}]},'
+            '{"id":"AC2","criterion":"reset visible","steps":'
+            '[{"action":"assertVisible","role":"button",'
+            '"name":"Reset"}]},'
+            '{"id":"AC3","criterion":"time shown","steps":'
+            '[{"action":"assertText","text":"Time:"}]}]\n```')
     with tempfile.TemporaryDirectory() as td:
         probs = gates.browser_gates(wingsuit_like, td + "/w.jpg",
                                     genre="game")
