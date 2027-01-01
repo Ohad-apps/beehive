@@ -4,6 +4,14 @@ on:
     types: [opened, reopened]
 permissions:
   contents: read
+  actions: read
+# One factory run at a time, account-wide: the 40 requests/minute
+# NVIDIA limit is per account, so parallel runs would each queue
+# against their own limiter and still collide. Queued runs wait;
+# nothing is cancelled or economized.
+concurrency:
+  group: beehive-factory
+  cancel-in-progress: false
 jobs:
   build:
     # Gate: only ohadiyy, only [beehive] issues. No GitHub token here.
@@ -16,8 +24,17 @@ jobs:
     if: github.event.issue.user.login == 'ohadiyy' && startsWith(github.event.issue.title, '[beehive]')
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      type: ${{ steps.preflight.outputs.type }}
+      destination: ${{ steps.preflight.outputs.destination }}
     steps:
       - uses: actions/checkout@v4
+      - name: preflight (validate Type/Destination, no quota spent)
+        id: preflight
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python3 scripts/preflight.py
       - name: dry tests
         run: python3 scripts/test_factory.py
       - name: install OpenCode (programmer bee, build job only)
@@ -35,18 +52,27 @@ jobs:
         run: |
           pip install --quiet playwright
           playwright install --with-deps chromium
+      - name: resume checkpoints from previous run of this issue
+        # Token lives only in this step; the factory/bees get no
+        # GitHub token. Missing/stale checkpoints = fresh run.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          BEEHIVE_RESUME_DIR: out-resume
+        run: python3 scripts/resume.py
       - name: designer, engineer, programmer, critic bees
         env:
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
+          BEEHIVE_RESUME_DIR: out-resume
         run: python3 scripts/factory.py
       - name: upload build output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: beehive-out
+          name: beehive-out-issue-${{ github.event.issue.number }}
           path: out/
           if-no-files-found: ignore
   apk-qa:
@@ -56,14 +82,14 @@ jobs:
     # visible skip) and writes out/qa-verdict.json for publish.
     # No GitHub token here either.
     needs: build
-    if: needs.build.result == 'success' && contains(github.event.issue.body, 'android-apk')
+    if: needs.build.result == 'success' && needs.build.outputs.type == 'android-apk'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: beehive-out
+          name: beehive-out-issue-${{ github.event.issue.number }}
           path: out
       - name: enable KVM (android-apk emulator QA)
         run: |
@@ -110,7 +136,7 @@ jobs:
       - uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: beehive-out
+          name: beehive-out-issue-${{ github.event.issue.number }}
           path: out
       - uses: actions/download-artifact@v4
         continue-on-error: true
