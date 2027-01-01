@@ -8,7 +8,7 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 English only, everywhere: app, repo and agents.
 
 **Current version: 0.4.0** —
-[download beehive.apk (apk-35)](https://github.com/Ohad-apps/beehive/releases/download/apk-35/beehive.apk)
+[download beehive.apk (apk-37)](https://github.com/Ohad-apps/beehive/releases/download/apk-37/beehive.apk)
 
 ## Screenshots
 
@@ -144,7 +144,7 @@ key-requiring APIs and fetch without error handling.
 ## Get the app
 
 Download **beehive.apk v0.4.0** directly:
-[apk-35/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-35/beehive.apk)
+[apk-37/beehive.apk](https://github.com/Ohad-apps/beehive/releases/download/apk-37/beehive.apk)
 (browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
