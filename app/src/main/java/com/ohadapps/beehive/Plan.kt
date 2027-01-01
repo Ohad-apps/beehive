@@ -194,14 +194,26 @@ fun parseQuestions(jsonText: String): List<StructuredQuestion> {
                     if (label.isNotBlank()) options.add(QuestionOption(label))
                 }
             }
-            if (options.size < 2) continue
+            // Mechanical dedupe: a repeated question or option label
+            // wastes the user's taps and the question budget.
+            val distinctOptions = options.distinctBy {
+                it.label.lowercase().trim()
+            }
+            if (distinctOptions.size < 2) continue
+            if (out.any {
+                    it.question.lowercase().trim() ==
+                        question.lowercase().trim()
+                }
+            ) {
+                continue
+            }
             val recommended = q.optInt("recommended", 0)
-                .coerceIn(0, options.size - 1)
+                .coerceIn(0, distinctOptions.size - 1)
             out.add(
                 StructuredQuestion(
                     id = q.optString("id", "q${i + 1}").ifBlank { "q${i + 1}" },
                     question = question,
-                    options = options,
+                    options = distinctOptions,
                     recommended = recommended
                 )
             )
@@ -579,11 +591,20 @@ const val MEMORY_MAX_ENTRIES = 60
 const val MEMORY_MAX_CHARS = 6000
 
 fun capMemory(entries: List<String>): List<String> {
-    var out = entries.filter { it.isNotBlank() }.takeLast(MEMORY_MAX_ENTRIES)
-    while (out.isNotEmpty() &&
+    var out = entries.filter { it.isNotBlank() }
+    // Decisions outlive chatter: when trimming, drop the oldest
+    // non-decision entries first so early answers (and what was
+    // rejected) survive a long planning chat.
+    fun isDecision(entry: String): Boolean =
+        entry.contains(" -> ") || entry.startsWith("Plan now:") ||
+            entry.startsWith("Corrected answer:")
+    while (out.size > MEMORY_MAX_ENTRIES ||
         out.sumOf { it.length + 2 } > MEMORY_MAX_CHARS
     ) {
-        out = out.drop(1)
+        if (out.isEmpty()) break
+        val dropIndex = out.indexOfFirst { !isDecision(it) }
+            .let { if (it >= 0 && out.size > 1) it else 0 }
+        out = out.filterIndexed { index, _ -> index != dropIndex }
     }
     return out
 }
@@ -666,6 +687,7 @@ fun draftPrompt(
     transcript: String,
     plan: PlanState?,
     constitution: String,
+    memory: List<String> = emptyList(),
     type: String,
     destinationKind: String,
     destinationRepo: String,
@@ -699,6 +721,18 @@ fun draftPrompt(
         sb.append("Standing preferences (constitution):\n")
         sb.append(constitution.trim()).append("\n\n")
     }
+    if (memory.isNotEmpty()) {
+        // The deterministic record: answers, rejections, corrections.
+        // A rejected option must never reappear in the draft.
+        sb.append(
+            "Conversation memory (decisions and rejected options; " +
+                "never reintroduce a rejected option):\n"
+        )
+        for (entry in capMemory(memory)) {
+            sb.append("- ").append(entry).append("\n")
+        }
+        sb.append("\n")
+    }
     if (plan != null && !plan.isEmpty()) {
         sb.append("Current plan state:\n").append(plan.toJson().toString())
         sb.append("\n\n")
@@ -713,10 +747,17 @@ fun draftPrompt(
 
 fun critiquePrompt(
     transcript: String,
+    memory: List<String> = emptyList(),
     planContext: String,
     draftJson: String
 ): String =
-    "You are a strict critic. Compare the draft issue spec JSON against " +
+    // Disagreeable by design: assume the draft is broken and prove
+    // otherwise. Self-review language ("double-check") is banned;
+    // it inflates over-claims instead of catching faults.
+    "You are a disagreeable critic. Assume the draft is broken; " +
+        "find the failure. A pass you cannot prove from the " +
+        "conversation is a fail. Compare the draft issue spec JSON " +
+        "against " +
         "the planning conversation and the approved plan state. Values " +
         "that come from the plan state or standing preferences (design " +
         "tokens, hex colors, sizes) are agreed, not invented. Output " +
@@ -724,8 +765,12 @@ fun critiquePrompt(
         "{\"problems\":[...],\"invented\":[...],\"missing\":[...]}. " +
         "problems = contradictions or unbuildable requirements; invented = " +
         "features or numbers the user never agreed to; missing = decisions " +
-        "from the conversation absent from the draft. Empty arrays if clean. " +
-        "Be concrete and short.\n\nDraft:\n" + draftJson +
+        "from the conversation absent from the draft; a rejected " +
+        "option from the memory reappearing counts as invented. " +
+        "Empty arrays only if you can prove it clean. " +
+        "Be concrete and short.\n\nConversation memory:\n" +
+        capMemory(memory).joinToString("\n") { "- $it" } +
+        "\n\nDraft:\n" + draftJson +
         "\n\nApproved plan state and standing preferences:\n" +
         planContext.take(20_000) +
         "\n\nConversation:\n" + transcript.takeLast(40_000)
