@@ -6,28 +6,28 @@
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 65.9,
-   "thinking": "The user wants a focus timer web app design spec. This is a utility genre, so I need to include the mandatory sections for utility: input -> action -> result.\n\nLet me design this carefully for both phone (390x844) and tablet (1280x800) with no overlapping controls.\n\nKey requirements:\n- Preset durations: 5, 15, 25 minutes + custom minutes input\n- Start, Pause, Reset controls with clear labels\n- Primary Start visible and enabled on load\n- Large countdown (mm:ss), progress bar/ring, status line (Ready/Running/Paused/Finished)\n- Completed sessions counter\n- Finished state with ability to restart\n- window.__appState updated on every change: screen, timer (seconds remaining), alive\n- Fits both screen sizes, no overlap, no horizontal scrolling, no empty panels\n- English only, no external APIs/libraries\n- Result/status area always meaningful text\n\nLet me design the layout:\n\nPhone (390x844):\n- Top: Status line (Ready/Running/Paused/Finished)\n- Center: Large countdown timer (mm:ss)\n- Below timer: Progress ring/bar\n- Below progress: Preset buttons (5, 15, 25) + custom input\n- Below presets: Start/Pause/Reset buttons\n- Bottom: Completed sessions counter\n\nTablet (1280x800):\n- Can use more horizontal space, maybe side-by-side layout\n- Left panel: Timer display + controls\n- Right panel: Presets + sessions counter\n- Or centered card with more breathing room\n\nVisual language:\n- Colors: Dark theme for focus? Or light? Let's do a calm dark theme with accent color.\n- Background: #1a1a2e (dark navy)\n- Surface: #16213e (slightly lighter)\n- Primary accent: #e94560 (coral red) for start/running\n- Secondary: #0f3460 (blue) for paused\n- Text primary: #eaeaea\n- Text secondary: #a0a0a0\n- Success/finished: #4ecdc4 (teal)\n- Progress ring: gradient from coral to teal\n\nTypography:\n- Timer: Large monospace, 120px phone / 200px tablet\n- Status: 18px phone / 24px tablet\n- Buttons: 16px phone / 18px tablet\n- Presets: 14px phone / 16px tablet\n\nSpacing: 8px base unit\n\nControls:\n- Preset buttons: 5, 15, ",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+   "seconds": 0,
+   "thinking": "resumed from checkpoint; bee not re-run"
   },
   "engineer": {
    "state": "done",
-   "seconds": 12.9,
-   "thinking": "The user is asking me to provide ONLY the sealed acceptance scenarios (beehive-scenarios JSON array) for the Focus Bee Timer plan. The previous plan had an issue where the scenario referenced a target '15 min' that wasn't specified verbatim in the plan prose.\n\nLooking at the plan prose, I need to identify all the exact labels, headings, and status texts that are specified verbatim. From the design spec and plan:\n\n**Exact text labels specified in the plan:**\n- Status line values: \"Ready\", \"Running\", \"Paused\", \"Finished\"\n- Preset button labels: \"5 min\", \"15 min\", \"25 min\" (from Region D spec)\n- Custom input label: \"Minutes\" (from Region E)\n- Control button labels: \"Start\" (Ready), \"Resume\" (Paused), \"Start again\" (Finished), \"Pause\", \"Reset\"\n- Sessions text: \"Completed sessions: 0\" (with the number changing)\n- Heading/region labels: The spec mentions \"Status line\", \"Timer display\", \"Progress ring\", \"Preset row\", \"Custom input\", \"Controls\", \"Sessions\" but these are region names, not necessarily visible headings.\n\nThe plan prose says: \"Preset buttons: three `<button type=\"button\" class=\"preset\" data-minutes=\"5|15|25\">` Labels: `\"5 min\"`, `\"15 min\"`, `\"25 min\"`\"\n\nAnd for controls: \"Label: `\"Start\"` (Ready), `\"Resume\"` (Paused), `\"Start again\"` (Finished)\" and \"Label: `\"Pause\"`\" and \"Label: `\"Reset\"`\"\n\nStatus line: \"Content: Always one of: `\"Ready\"`, `\"Running\"`, `\"Paused\"`, `\"Finished\"`\"\n\nSessions: `\"Completed sessions: <span id=\"session-count\">0</span>\"`\n\nSo the exact accessible names/labels I can use in scenarios are:\n- Buttons: \"5 min\", \"15 min\", \"25 min\", \"Start\", \"Resume\", \"Start again\", \"Pause\", \"Reset\"\n- Status text: \"Ready\", \"Running\", \"Paused\", \"Finished\"\n- Sessions text: \"Completed sessions: 0\" (or whatever number)\n\nNow I need to create 3-8 scenarios that test the key acceptance criteria. Each scenario must use targets that are exactly these labels.\n\nLet me create scenarios for:\n1. Initial load - verify ready state\n2. Start timer from ready - verify running sta",
+   "seconds": 44.7,
+   "thinking": "The user wants me to create a build plan for a Focus Timer web app based on the detailed design spec provided. I need to output a practical build plan in English covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. The plan must end with a sealed acceptance block containing 3-8 scenarios.\n\nLet me analyze the design spec carefully and create a comprehensive build plan.\n\nKey requirements from the spec:\n- Web app with index.html, style.css, app.js\n- Preset durations: 5, 15, 25 minutes + custom input (1-120)\n- Start, Pause, Reset controls\n- Large mm:ss countdown, progress ring, status line (Ready/Running/Paused/Finished)\n- Completed sessions counter\n- window.__appState updated on every change\n- Responsive: phone 390x844 and tablet 1280x800\n- No external APIs/libraries\n- English only\n- Utility genre: Input \u2192 Action \u2192 Result\n\nI need to create:\n1. File structure\n2. Element IDs (from the spec)\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist and layout checks)\n8. Sealed acceptance block with scenarios\n\nThe spec already provides detailed element IDs and structure. I'll organize the plan accordingly.\n\nFor the sealed acceptance block, I need 3-8 scenarios with Given/When/Then format, using the exact labels/text from the plan prose. The spec mentions specific button labels: \"Start\", \"Pause\", \"Reset\", \"Resume\", \"Start again\", preset buttons \"5 min\", \"15 min\", \"25 min\", status texts \"Ready\", \"Running\", \"Paused\", \"Finished\", and \"Completed sessions: X\".\n\nLet me craft the plan now.",
    "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "programmer": {
-   "state": "waiting",
-   "seconds": 0,
-   "thinking": ""
+   "state": "done",
+   "seconds": 543.7,
+   "thinking": "reasoning chars: 0, steps: 7",
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
   },
   "critic": {
-   "state": "waiting",
-   "seconds": 0,
+   "state": "failed",
+   "seconds": 543.7,
    "thinking": ""
   }
  },
- "result": "failed: engineer bee sealed acceptance invalid: scenario: beehive-scenarios block is not valid JSON (Expecting ',' delimiter: line 1 column 2630 (char 2629)). Fix: engineer must emit a JSON array of {id, criterion, steps} objects.",
+ "result": "critic failed: acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No button with the planned accessible name exists; use the exact labels/headings/status text named in the plan, verbatim.. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC3]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No button with the planned accessible name exists; use the exact labels/headings/status text named in the plan, v",
  "judge": "",
  "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
  "genre": "utility",
@@ -36,77 +36,197 @@
  "warnings": [],
  "failure": {
   "category": "model-fixable",
-  "stage": "engineer bee",
-  "detail": "sealed acceptance invalid after repair: scenario: beehive-scenarios block is not valid JSON (Expecting ',' delimiter: line 1 column 2630 (char 2629)). Fix: engineer must emit a JSON array of {id, criterion, steps} objects.",
+  "stage": "critic bee",
+  "detail": "acceptance[AC1]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly once with a clear accessible name; give every planned control a unique, visible label No button with the planned accessible name exists; use the exact labels/headings/status text named in the plan, verbatim.. The exact steps and expected values are sealed with the critic; fix the underlying behavior described in the plan, do not special-case the test.; acceptance[AC3]: sealed acceptance check failed (locator): a control the acceptance checks look for does not exist exactly",
   "retryable": false
  },
  "ledger": [
   {
    "event": "checkpoint",
-   "at": 1798833435,
+   "at": 1798833905,
    "name": "meta.json",
    "sha": "6d27a08f847c"
   },
   {
-   "event": "bee-call",
-   "at": 1798833501,
-   "bee": "designer",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 18004
+   "event": "resume",
+   "at": 1798833905,
+   "artifacts": [
+    "design.md"
+   ]
   },
   {
-   "event": "bee-done",
-   "at": 1798833501,
-   "bee": "designer"
+   "event": "bee-resumed",
+   "at": 1798833905,
+   "bee": "designer",
+   "artifact": "design.md"
   },
   {
    "event": "checkpoint",
-   "at": 1798833501,
+   "at": 1798833905,
    "name": "design.md",
    "sha": "3d88b395cd99"
   },
   {
    "event": "bee-call",
-   "at": 1798833534,
+   "at": 1798833950,
    "bee": "engineer",
    "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 9882
+   "chars": 11566
   },
   {
    "event": "bee-done",
-   "at": 1798833534,
+   "at": 1798833950,
    "bee": "engineer"
   },
   {
-   "event": "bee-call",
-   "at": 1798833547,
-   "bee": "engineer",
-   "model": "nvidia/nemotron-3-ultra-550b-a55b",
-   "chars": 3405
+   "event": "checkpoint",
+   "at": 1798833950,
+   "name": "plan.md",
+   "sha": "53dd4396a788"
   },
   {
-   "event": "bee-done",
-   "at": 1798833547,
-   "bee": "engineer"
+   "event": "checkpoint",
+   "at": 1798833950,
+   "name": "acceptance.json",
+   "sha": "b9334ecf66fb"
+  },
+  {
+   "event": "acceptance-sealed",
+   "at": 1798833950,
+   "count": 8
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798834151,
+   "steps": 28,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834168,
+   "name": "files.json",
+   "sha": "74c243da2f10"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834168,
+   "name": "critic.json",
+   "sha": "cba4aa577cd3"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798834168,
+   "problems": 6
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798834277,
+   "steps": 10,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834293,
+   "name": "files.json",
+   "sha": "35236cdb2650"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834293,
+   "name": "critic.json",
+   "sha": "cba4aa577cd3"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798834293,
+   "problems": 6
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798834359,
+   "steps": 10,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834375,
+   "name": "files.json",
+   "sha": "c1397d91b7be"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834375,
+   "name": "critic.json",
+   "sha": "cba4aa577cd3"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798834375,
+   "problems": 6
+  },
+  {
+   "event": "programmer-run",
+   "at": 1798834477,
+   "steps": 7,
+   "attempts": 1,
+   "model": "nvidia/nemotron-3-ultra-550b-a55b"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834494,
+   "name": "files.json",
+   "sha": "35236cdb2650"
+  },
+  {
+   "event": "checkpoint",
+   "at": 1798834494,
+   "name": "critic.json",
+   "sha": "cba4aa577cd3"
+  },
+  {
+   "event": "critic-round",
+   "at": 1798834494,
+   "problems": 6
+  },
+  {
+   "event": "repair-early-stop",
+   "at": 1798834494,
+   "round": 3
   }
  ],
  "checkpoints": {
   "meta.json": "6d27a08f847c",
-  "design.md": "3d88b395cd99"
+  "design.md": "3d88b395cd99",
+  "plan.md": "53dd4396a788",
+  "acceptance.json": "b9334ecf66fb",
+  "files.json": "35236cdb2650",
+  "critic.json": "cba4aa577cd3"
  },
  "acceptance": {
   "sealed": true,
-  "count": 0,
-  "ids": []
+  "count": 8,
+  "ids": [
+   "AC1",
+   "AC2",
+   "AC3",
+   "AC4",
+   "AC5",
+   "AC6",
+   "AC7",
+   "AC8"
+  ]
  },
- "resumed_from": "",
- "repair_rounds": 0,
- "started": 1798833435,
+ "resumed_from": "checkpoints ['design.md'] from a previous run of this issue (fingerprint 806a8b1527604158)",
+ "repair_rounds": 3,
+ "started": 1798833905,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 3,
-  "peak_per_minute": 2,
+  "requests_total": 57,
+  "peak_per_minute": 15,
   "queued_wait_s": 0.0,
-  "in_window_now": 2
+  "in_window_now": 6
  }
 }
