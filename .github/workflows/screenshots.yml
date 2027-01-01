@@ -46,21 +46,32 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            tap_label() {
+              adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+              adb pull /sdcard/ui.xml ui.xml >/dev/null 2>&1
+              XY=$(python3 tap.py "$1")
+              echo "tap $1 -> $XY"
+              adb shell input tap $XY
+              sleep 4
+            }
             adb shell wm size 2560x1600
             adb shell wm density 320
             adb install -r beehive.apk
+            mkdir -p shots
+            # Home: intent-first greeting, no demo seed.
+            adb shell am start -n com.ohadapps.beehive/.MainActivity
+            sleep 8
+            adb exec-out screencap -p > shots/00-home.png
+            adb shell am force-stop com.ohadapps.beehive
+            # Chat with question card + live plan split.
             adb shell am start -n com.ohadapps.beehive/.MainActivity --ez demo true
             sleep 8
-            mkdir -p shots
             adb exec-out screencap -p > shots/01-chat.png
-            adb shell input tap 150 418
-            sleep 4
+            tap_label Live
             adb exec-out screencap -p > shots/02-live.png
-            adb shell input tap 150 524
-            sleep 4
+            tap_label Projects
             adb exec-out screencap -p > shots/03-projects.png
-            adb shell input tap 150 630
-            sleep 4
+            tap_label Settings
             adb exec-out screencap -p > shots/04-settings.png
             adb shell am force-stop com.ohadapps.beehive
             adb shell am start -n com.ohadapps.beehive/.MainActivity --ez demo true --es demo_panel draft
