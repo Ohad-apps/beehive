@@ -7,6 +7,9 @@ GitHub Actions, then publishes it to its own repo with GitHub Pages.
 
 English only, everywhere: app, repo and agents.
 
+**Current version: 0.2.0** —
+[download beehive.apk (apk-19)](https://github.com/Ohad-apps/beehive/releases/download/apk-19/beehive.apk)
+
 ## Screenshots
 
 | Chat | Live |
@@ -34,7 +37,11 @@ Each bee's thinking is logged visibly, so you can watch it work.
    duplicate ids, Playwright screenshot + click test + overlap/layout
    checks), then a visual judge (Nemotron 3.5 Super VL, because Ultra is
    text-only) compares the result against the design spec. One focused
-   repair round, resuming the same OpenCode session.
+   repair round, resuming the same OpenCode session. For
+   `Type: android-apk` builds the critic also compile-checks the code
+   with the exact packaging template before publishing, feeding
+   compiler errors back for repair (up to 12 rounds); a web build
+   never runs the Android compiler.
 
 Then the publish job creates or updates the target repo, enables GitHub
 Pages, and comments the result on the issue.
@@ -80,8 +87,9 @@ Pages, and comments the result on the issue.
 
 ## Get the app
 
-Download the APK from the
-[latest release](https://github.com/Ohad-apps/beehive/releases/latest)
+Download **beehive.apk v0.2.0** from
+[release apk-19](https://github.com/Ohad-apps/beehive/releases/download/apk-19/beehive.apk)
+(or browse [all releases](https://github.com/Ohad-apps/beehive/releases))
 and install it on an Android tablet. Beehive is landscape-only and
 designed for the Samsung Tab S8+, but any Android tablet should work.
 
@@ -107,12 +115,23 @@ One more secret, set once in this repo under
 
 ## How to use
 
-1. Open **Chat**, start a new chat, and plan what you want to build.
-2. Tap **Draft issue**. Check the type, destination and spec, edit
-   anything, then approve. The app opens a `[beehive]` issue here.
-3. Watch the bees on the **Live** page. Stop or rerun from there.
-4. When it finishes, the issue gets a result comment and the project
-   appears under **Projects** with links to its repo and live site.
+1. Open **Chat** and describe what you want to build (type, dictate in
+   Hebrew or English, or attach a reference image). Answer the planning
+   bee's question cards, or skip them and let it assume. Watch the
+   **Live plan** panel fill in beside the chat and edit anything there.
+2. Tap **Draft issue**. The bee returns a structured spec with
+   acceptance criteria; a critique pass and mechanical validation run
+   before you see it. Check the type and destination chips, edit, then
+   approve. The app opens a `[beehive]` issue here. Nothing is ever
+   sent without your explicit approval.
+3. Watch the bees on the **Live** page, or stay in the chat: a result
+   card appears there when the build finishes, with the critic verdict
+   and links. Stop or rerun from Live. Note: GitHub's rerun reuses the
+   original commit, so after a platform fix, close and reopen the
+   issue to start a fresh run on the new code.
+4. From the result card, tap **Works**, **Fix this** (drafts a focused
+   fix issue to the same repo) or **Next feature**. The project also
+   appears under **Projects** with links to its repo, live site or APK.
 
 Issue format, if you prefer writing one by hand:
 
@@ -197,6 +216,16 @@ the original author's accounts.
   the issue, status and Projects. Mechanical gates are always
   mandatory. An unjudged publish is not a quality signal.
 - No lessons are injected into any bee; the issue spec is the plan.
+  The one distilled lesson line per project feeds only the next
+  planning chat, never the builder.
+- Hebrew is not among Nemotron 3 Ultra's officially supported
+  languages. Planning in Hebrew works in practice, but quality is not
+  guaranteed; the drafted issue is always English.
+- Voice input uses the tablet's built-in Android speech recognizer
+  (usually Google's); recognition quality depends on the device.
+- The image-reference path uses Nemotron 3.5 Super VL and can hit the
+  same image-screening 503 as the visual judge; the error is shown in
+  the chat, never swallowed.
 - NVIDIA requests are rate-limited to 40/minute across the whole run
   (every bee, retry, continuation and judge call shares one limiter;
   the app chat self-limits to 20/minute). When the window is full,
