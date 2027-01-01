@@ -345,14 +345,14 @@ if have_playwright:
         animated_app = {
             "index.html": ("<main><h1>Game</h1>"
                            "<button id='pulseBtn' style='width:160px;"
-                           "height:48px;animation:pulse 0.5s ease-in-out "
-                           "infinite alternate'>Play</button>"
+                           "height:48px;margin-left:40px;animation:pulse "
+                           "0.4s linear infinite'>Play</button>"
                            "<div id='result'>Result: ready</div></main>"
                            "<script src='app.js'></script>"),
             "style.css": ("body{margin:0;font-family:sans-serif} "
                           "@keyframes pulse{from{transform:"
-                          "translateX(-6px) scale(1)}to{transform:"
-                          "translateX(6px) scale(1.08)}}"),
+                          "translateX(-20px)}to{transform:"
+                          "translateX(20px)}}"),
             "app.js": "document.getElementById('pulseBtn').onclick="
                       "function(){document.getElementById('result')"
                       ".textContent='Result: playing';};"}
