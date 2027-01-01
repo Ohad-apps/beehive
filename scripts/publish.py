@@ -445,6 +445,20 @@ def main():
                      f"shown to the programmer")
     if status.get("repair_rounds"):
         lines.append(f"- repair rounds: {status['repair_rounds']}")
+    rate = status.get("rate") or {}
+    if rate.get("requests_total"):
+        lines.append(
+            f"- NVIDIA requests: {rate['requests_total']} "
+            f"(peak {rate.get('peak_per_minute', 0)}/min, queued "
+            f"wait {rate.get('queued_wait_s', 0)}s; limit "
+            f"{rate.get('limit_per_minute', 40)}/min, queued "
+            f"never dropped)")
+    bee_secs = {b: (status.get("bees", {}).get(b) or {}).get(
+        "seconds", 0) for b in
+        ("designer", "engineer", "programmer", "critic")}
+    if any(bee_secs.values()):
+        lines.append("- bee seconds: " + ", ".join(
+            f"{b} {bee_secs[b]}" for b in bee_secs))
     if status.get("resumed_from"):
         lines.append("- resumed: " + status["resumed_from"][:300])
     if status.get("apk_visual_qa"):
@@ -573,7 +587,13 @@ def main():
                 {"name": dest_name, "site": site,
                  "repo": f"https://github.com/{repo}",
                  "unjudged": unjudged,
-                 "issue": status.get("issue")}, gh)
+                 "issue": status.get("issue"),
+                 "repair_rounds": status.get("repair_rounds", 0),
+                 "acceptance_scenarios":
+                     (status.get("acceptance") or {}).get("count", 0),
+                 "nvidia_requests":
+                     (status.get("rate") or {}).get(
+                         "requests_total", 0)}, gh)
             lines.append(f"\nPublished: {site}\n"
                          f"Repo: https://github.com/{repo}")
             status["result"] = ("published"
