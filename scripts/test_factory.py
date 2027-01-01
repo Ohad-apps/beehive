@@ -213,7 +213,8 @@ if have_playwright:
         "index.html": ("<main><section class='panel'><h1>Converter</h1>"
                        "<input id='v' value='2'>"
                        "<button id='go' onclick='go()'>Convert</button>"
-                       "<div id='result'>Result: -</div></section></main>"),
+                       "<div id='result'>Result: -</div></section></main>"
+                       "<script src='app.js'></script>"),
         "style.css": "body{margin:0;font-family:sans-serif} .panel{padding:16px}",
         "app.js": "function go(){document.getElementById('result')"
                   ".textContent='Result: '+(Number(document"
@@ -230,7 +231,8 @@ if have_playwright:
                            "<button id='b' style='position:absolute;left:20px;"
                            "top:16px;width:160px;height:48px'>Restart</button>"
                            "<canvas id='cv' width='800' height='500' "
-                           "style='width:800px;height:500px'></canvas></main>"),
+                           "style='width:800px;height:500px'></canvas></main>"
+                           "<script src='app.js'></script>"),
             "style.css": "body{margin:0}",
             "app.js": "document.getElementById('cv').getContext('2d')"
                       ".fillRect(0,0,800,500);"}
