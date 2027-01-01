@@ -875,7 +875,7 @@ fun ChatPage(
                     Text(
                         text = state.plan?.name?.ifBlank { null }
                             ?: if (state.messages.isEmpty()) {
-                                "beehive"
+                                ""
                             } else {
                                 "New build"
                             },
@@ -1644,7 +1644,7 @@ private fun EmptyChat(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
@@ -3221,10 +3221,12 @@ private fun DraftPanel(
 @Composable
 fun beeTextFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = BeeYellow,
-    unfocusedBorderColor = Color.Transparent,
+    unfocusedBorderColor = BeeBorder,
     focusedTextColor = BeeText,
     unfocusedTextColor = BeeText,
     cursorColor = BeeYellow,
-    focusedContainerColor = BeePanelAlt,
-    unfocusedContainerColor = BeePanelAlt
+    // Panel-colored container so the floating label notch blends
+    // into the panel instead of showing a black rectangle.
+    focusedContainerColor = BeePanel,
+    unfocusedContainerColor = BeePanel
 )
