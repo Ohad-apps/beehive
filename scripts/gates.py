@@ -669,10 +669,13 @@ def validate_scenarios(data):
     """Schema-check a sealed acceptance list. Returns
     (scenarios, problems); problems name the schema fault only."""
     problems, scenarios = [], []
-    if not isinstance(data, list) or not data:
-        return [], ["scenario: acceptance list is missing or empty. "
-                    "Fix: engineer must emit 3-8 scenarios, each "
-                    "{id, criterion, steps}."]
+    if not isinstance(data, list) or len(data) < 3:
+        return [], ["scenario: acceptance list needs 3-8 "
+                    "scenarios (a one-check hidden key proves "
+                    "nothing). Fix: engineer must emit 3-8 "
+                    "scenarios, each {id, criterion, steps}, "
+                    "covering the primary flow, a secondary "
+                    "control/state, and an edge or end state."]
     for i, sc in enumerate(data):
         if not isinstance(sc, dict) or not isinstance(sc.get("steps"), list) \
                 or not sc["steps"]:
@@ -688,7 +691,27 @@ def validate_scenarios(data):
                 f"{[b.get('action') for b in bad]}. Fix: use only "
                 f"{sorted(SCENARIO_ACTIONS)}.")
             continue
+        if not any(st.get("action", "").startswith("assert")
+                   for st in sc["steps"]):
+            problems.append(
+                f"scenario[{sc.get('id', i)}]: no assert step. "
+                f"Fix: every scenario must assert an observable "
+                f"outcome (assertText/assertVisible/"
+                f"assertNotVisible/assertState).")
+            continue
         scenarios.append(sc)
+    ids = [str(sc.get("id", "")) for sc in scenarios]
+    if len(ids) != len(set(ids)) or not all(ids):
+        problems.append("scenario: ids must be present and unique. "
+                        "Fix: give each scenario a distinct id "
+                        "(AC1, AC2, ...).")
+    actions = [st.get("action") for sc in scenarios
+               for st in sc["steps"]]
+    if scenarios and not any(a in ("click", "fill", "press")
+                             for a in actions):
+        problems.append("scenario: no interaction step in the "
+                        "whole set. Fix: at least one scenario "
+                        "must click/fill/press the primary flow.")
     return scenarios[:12], problems
 
 def extract_scenarios(plan_text):
