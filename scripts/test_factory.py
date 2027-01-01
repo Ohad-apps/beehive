@@ -1114,3 +1114,19 @@ if have_playwright:
                             "name": "Converter"}]}])
         assert probs == [], probs
     print("select-action fixtures passed")
+
+bad_fill_sc, bad_fill_probs = gates.validate_scenarios([
+    {"id": "AC1", "criterion": "x", "steps": [
+        {"action": "fill", "role": "spinbutton", "name": "Value",
+         "value": "abc"},
+        {"action": "assertText", "text": "Error"}]},
+    {"id": "AC2", "criterion": "y", "steps": [
+        {"action": "fill", "role": "spinbutton", "name": "Value",
+         "value": "5"},
+        {"action": "assertText", "text": "Result"}]},
+    {"id": "AC3", "criterion": "z", "steps": [
+        {"action": "assertVisible", "role": "status",
+         "name": "#resultSubtext"}]}])
+assert any("spinbutton" in p for p in bad_fill_probs), bad_fill_probs
+assert any("CSS selector" in p for p in bad_fill_probs), bad_fill_probs
+print("invalid-fill/selector-name fixtures passed")
