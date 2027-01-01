@@ -5,5 +5,12 @@
   "repo": "https://github.com/Ohad-apps/fih",
   "unjudged": false,
   "issue": 1
+ },
+ {
+  "name": "beehive-benchmark-pomodoro",
+  "site": "https://ohad-apps.github.io/beehive-benchmark-pomodoro/",
+  "repo": "https://github.com/Ohad-apps/beehive-benchmark-pomodoro",
+  "unjudged": true,
+  "issue": 2
  }
 ]
