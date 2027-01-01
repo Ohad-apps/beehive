@@ -384,6 +384,13 @@ select = combobox, checkbox = checkbox, range = slider, button =
 button, heading = heading, status line = status. State each
 input's type and its exact label text in the plan; the label is
 the accessible name.
+SCOPE: 3-5 scenarios, primary flow only, behaviors explicitly in
+the product request/design. Never invent extra requirements
+(special validation, disabling rules, exact error sentences,
+absolute-zero style edge cases) the request did not ask for.
+Exact assertText strings and assertState equals values must be
+named verbatim in the plan prose. Invalid-input scenarios only
+when the planned input type can actually hold that input.
 ```beehive-scenarios
 [{"id":"AC1","criterion":"Given/When/Then text","steps":[{"action":"click","role":"button","name":"Start"},{"action":"wait","ms":1000},{"action":"assertState","path":"score","gt":0}]}]
 ```
@@ -839,6 +846,7 @@ def main_inner():
         seen_defects = {}  # signature -> rounds presented (anti-loop)
         identical_rounds = 0
         previous_problems = None
+        best_problems, best_files = list(problems), dict(files)
         # Web repair gains concentrate in early rounds and each
         # round is minutes of model time; APK compile repair
         # keeps the larger budget (new compiler errors per round).
@@ -868,6 +876,23 @@ def main_inner():
                        detail=failure_detail(e)[:200])
             problems, files = critic_round()
             check_qa_infra(problems)
+            if len(problems) < len(best_problems):
+                best_problems, best_files = list(problems), dict(files)
+            elif problems and len(problems) >= len(best_problems) + 3 \
+                    and best_problems:
+                # Repair regressed the build (benchmark issue #6:
+                # 1 defect -> 8 after rewrites). Restore the best
+                # files and stop visibly instead of compounding.
+                log(f"critic bee: repair regressed defects "
+                    f"{len(best_problems)} -> {len(problems)}; "
+                    f"restoring best checkpoint and stopping")
+                for fname, content in best_files.items():
+                    (ws / fname).write_text(content)
+                checkpoint("files.json", json.dumps(best_files))
+                ledger("repair-regression-stop",
+                       best=len(best_problems),
+                       now=len(problems))
+                return best_problems, best_files
             if problems and problems == previous_problems:
                 identical_rounds += 1
             else:
