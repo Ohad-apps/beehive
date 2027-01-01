@@ -1,40 +1,42 @@
 {
- "issue": 1,
- "title": "[beehive] Fish Growth Game",
- "type": "android-apk",
- "destination": "new:fih",
+ "issue": 2,
+ "title": "[beehive] benchmark: Pomodoro Focus Timer",
+ "type": "web",
+ "destination": "new:beehive-benchmark-pomodoro",
  "bees": {
   "designer": {
    "state": "done",
-   "seconds": 74.1,
-   "thinking": "The user wants a detailed design spec for a Fish Growth Game Android APK. This is a comprehensive game design document request. I need to create a detailed specification covering all screens, layout, visual language, controls, interactions, states, and what must be visible without scrolling.\n\nLet me organize this systematically:\n\n1. **Screens & Flow** - Boot, Main Menu, Gameplay, Game Over, Pause Overlay, Settings Overlay\n2. **Layout & Hierarchy** - Exact regions, safe areas, anchoring\n3. **Visual Language** - Colors (hex), typography, spacing, iconography\n4. **Controls & Interactions** - Every button, joystick, toggle, their behavior\n5. **States** - Empty, loading, error states for each screen\n6. **Above-the-fold** - What's visible without scrolling on 2800x1752 landscape\n\nI'll write this as a comprehensive design spec document."
+   "seconds": 48.5,
+   "thinking": "The user wants a design spec for a Pomodoro Focus Timer utility. Let me analyze the requirements carefully and create a comprehensive design spec that meets all the criteria.\n\nKey requirements:\n- Single-page Pomodoro timer\n- Modes: Focus 25min, Short break 5min, Long break 15min\n- Controls: Start/Pause, Reset, Skip to next phase\n- Progress ring, phase label, sessions completed counter\n- Settings: adjustable durations (1-90 min), saved in localStorage\n- Sound-free completion flash, document title shows remaining time\n- Empty state: zeros with hint line\n- Design: warm off-white #FAF7F0, ink #1A1A1A, accent amber #B7791F, serif display numerals, 8px radius, no gradients/glow/cards\n- Timer dominant, controls below, stats as thin strip\n- Must fit 390x844 (phone) and 1280x800 (tablet) without scrolling or overlapping\n- Genre: utility (input -> action -> result)\n\nLet me design this carefully with exact measurements and layout."
   },
   "engineer": {
    "state": "done",
-   "seconds": 42.9,
-   "thinking": "The user wants a practical build plan for an Android APK (Godot 4.3 GDScript) based on the detailed design spec. The output must be in English, covering file structure, element IDs, functions and contracts, data model, implementation order, edge cases, and acceptance checks. No code, only the plan. The file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX. Wait, the design spec says Godot 4.3 GDScript, but the product request says \"android-apk\" and \"Destination: new:fih\". The design spec says Engine: Godot 4.3 (GDScript), GLES3 renderer. However, the instruction says \"For android-apk the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\" This is contradictory. The user provided a design spec for Godot, but the system prompt says for android-apk the file is exactly one MainActivity.kt. I think the system prompt is a generic instruction for the engineer bee, but the user has provided a design spec for a Godot project. The engineer bee should output a build plan for the Godot project, not a MainActivity.kt. The system prompt says \"For web apps the files are exactly index.html, style.css, app.js. For android-apk the file is exactly one MainActivity.kt with programmatic UI, no Compose, no AndroidX.\" But the user's design spec is for Godot. Perhaps the engineer bee should ignore the system prompt's file structure and follow the design spec? The system prompt says \"You receive a product request and a design spec. Output a practical build plan in English: file structure, element ids, functions and their contracts, data model, implementation order, edge cases, and acceptance checks that can be verified by clicking and measuring.\" It doesn't say to output code. It says output a build plan. The file structure should be based on the design spec (Godot project). The system prompt's note about files is for the final code output, but here we are only doing a plan. So I will create a build plan for a Godot 4.3 project wit"
+   "seconds": 53.9,
+   "thinking": "The user wants a build plan for a Pomodoro Focus Timer web app. They've provided a detailed design spec and product request. I need to output a practical build plan in English covering:\n\n1. File structure (index.html, style.css, app.js)\n2. Element IDs\n3. Functions and their contracts\n4. Data model\n5. Implementation order\n6. Edge cases\n7. Acceptance checks (including genre checklist for utility, layout at 390x844 and 1280x800)\n\nNo code, only the plan. Let me organize this carefully.\n\nFirst, file structure is fixed: index.html, style.css, app.js\n\nElement IDs: I need to identify all interactive elements and key display elements from the spec.\n\nFunctions and contracts: Main timer logic, settings, stats, persistence, UI updates.\n\nData model: State variables, localStorage keys.\n\nImplementation order: Logical sequence to build.\n\nEdge cases: Tab backgrounding, localStorage unavailable, invalid values, etc.\n\nAcceptance checks: Must include utility genre checklist (input, action, result, persistence) and layout checks at both viewports.\n\nLet me structure this clearly."
   },
   "programmer": {
    "state": "done",
-   "seconds": 785.7,
-   "thinking": "reasoning chars: 0, steps: 19"
+   "seconds": 671.1,
+   "thinking": "reasoning chars: 0, steps: 2"
   },
   "critic": {
-   "state": "done",
-   "seconds": 785.7,
+   "state": "failed",
+   "seconds": 671.1,
    "thinking": ""
   }
  },
- "result": "published",
+ "result": "critic failed: button not clickable: ElementHandle.click: Timeout 1500ms exceeded.\nCall log:\n  - attempting click action\n    2 \u00d7 waiting for element to be visible, enabled and stable\n      - elemen",
  "judge": "",
+ "judge_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+ "genre": "utility",
+ "apk_visual_qa": "",
  "fallbacks": [],
- "started": 1798735283,
+ "started": 1798799860,
  "rate": {
   "limit_per_minute": 40,
-  "requests_total": 143,
-  "peak_per_minute": 24,
+  "requests_total": 89,
+  "peak_per_minute": 17,
   "queued_wait_s": 0.0,
-  "in_window_now": 17
- },
- "site": "https://github.com/Ohad-apps/fih"
+  "in_window_now": 7
+ }
 }
