@@ -670,7 +670,7 @@ def progress_changed(before_state, after_state, before_text, after_text):
         return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", t or "")]
     return hud_numbers(before_text) != hud_numbers(after_text)
 
-SCENARIO_ACTIONS = {"click", "fill", "press", "wait", "assertText",
+SCENARIO_ACTIONS = {"click", "fill", "select", "press", "wait", "assertText",
                     "assertVisible", "assertNotVisible", "assertState"}
 
 def validate_scenarios(data):
@@ -707,6 +707,15 @@ def validate_scenarios(data):
                 f"outcome (assertText/assertVisible/"
                 f"assertNotVisible/assertState).")
             continue
+        if any(st.get("action") == "click"
+               and st.get("role") == "option" for st in sc["steps"]):
+            problems.append(
+                f"scenario[{sc.get('id', i)}]: click on role "
+                f"option is ambiguous when several selects share "
+                f"options. Fix: use action select on the combobox "
+                f"(role combobox, name = its label, option = exact "
+                f"option label).")
+            continue
         scenarios.append(sc)
     ids = [str(sc.get("id", "")) for sc in scenarios]
     if len(ids) != len(set(ids)) or not all(ids):
@@ -715,7 +724,7 @@ def validate_scenarios(data):
                         "(AC1, AC2, ...).")
     actions = [st.get("action") for sc in scenarios
                for st in sc["steps"]]
-    if scenarios and not any(a in ("click", "fill", "press")
+    if scenarios and not any(a in ("click", "fill", "select", "press")
                              for a in actions):
         problems.append("scenario: no interaction step in the "
                         "whole set. Fix: at least one scenario "
@@ -770,6 +779,14 @@ def scenario_plan_problems(scenarios, public_plan):
             if st.get("action") == "assertState" and \
                     isinstance(st.get("equals"), str):
                 target = st["equals"]
+            if st.get("action") == "select" and st.get("option"):
+                opt = str(st["option"])
+                if opt.lower() not in plan_l:
+                    problems.append(
+                        f"scenario[{sc.get('id', '?')}]: option "
+                        f"{opt!r} is not specified verbatim in the "
+                        f"public plan. Fix: name every required "
+                        f"option label exactly in the plan prose.")
             if target and str(target).lower() not in plan_l:
                 problems.append(
                     f"scenario[{sc.get('id', '?')}]: target "
@@ -921,7 +938,8 @@ def _run_scenarios(page, scenarios, url):
             for st in sc["steps"]:
                 current = st
                 act = st["action"]
-                if act in ("click", "fill", "assertVisible"):
+                if act in ("click", "fill", "select",
+                           "assertVisible"):
                     loc = _locator(page, st)
                     if loc is None:
                         raise AssertionError(
@@ -939,6 +957,11 @@ def _run_scenarios(page, scenarios, url):
                 elif act == "fill":
                     _locator(page, st).fill(str(st.get("value", "")),
                                             timeout=3000)
+                elif act == "select":
+                    _locator(page, st).select_option(
+                        label=str(st.get("option")
+                                  or st.get("value", "")),
+                        timeout=3000)
                 elif act == "press":
                     page.keyboard.press(st.get("key", "Enter"))
                 elif act == "wait":
@@ -980,6 +1003,7 @@ def _run_scenarios(page, scenarios, url):
         except Exception as e:
             kind = "locator" if "resolves to" in str(e) else {
                     "click": "click", "fill": "fill",
+                    "select": "fill",
                     "press": "click", "assertText": "text",
                     "assertVisible": "visibility",
                     "assertNotVisible": "visibility",
