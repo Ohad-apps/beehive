@@ -989,9 +989,10 @@ if have_playwright:
                        ".style.display='inline-block';"
                        "document.getElementById('result')"
                        ".textContent='Result: Running';};"
-                       "document.getElementById('p5').onclick="
-                       "function(){document.getElementById('result')"
-                       ".textContent='Result: 5 selected';};")}
+                       "['p5','p15','p25','pause'].forEach(function(id){"
+                       "document.getElementById(id).onclick=function(){"
+                       "document.getElementById('result').textContent="
+                       "'Result: '+id+' selected';};});")}
         probs = gates.browser_gates(
             preset_app, td + "/p.jpg", genre="utility",
             scenarios=[
