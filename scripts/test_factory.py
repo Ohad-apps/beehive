@@ -656,9 +656,20 @@ nocors = {"index.html": "", "style.css": "",
 assert any("no CORS" in p for p in apis.external_url_problems(nocors, "web"))
 assert apis.external_url_problems(nocors, "android-apk") == []
 sc, probs = gates.parse_scenarios(
-    'plan\n```beehive-scenarios\n[{"id":"AC1","criterion":"x",'
-    '"steps":[{"action":"click","role":"button","name":"Start"}]}]\n```')
-assert len(sc) == 1 and probs == [], (sc, probs)
+    'plan\n```beehive-scenarios\n['
+    '{"id":"AC1","criterion":"x","steps":['
+    '{"action":"click","role":"button","name":"Start"},'
+    '{"action":"assertText","text":"Running"}]},'
+    '{"id":"AC2","criterion":"y","steps":['
+    '{"action":"assertVisible","role":"button","name":"Reset"}]},'
+    '{"id":"AC3","criterion":"z","steps":['
+    '{"action":"assertState","path":"timer","gt":0}]}]\n```')
+assert len(sc) == 3 and probs == [], (sc, probs)
+# a one-check hidden key is rejected as too weak
+sc, probs = gates.parse_scenarios(
+    '```beehive-scenarios\n[{"id":"AC1","criterion":"x","steps":['
+    '{"action":"assertText","text":"hi"}]}]\n```')
+assert probs and "3-8" in probs[0], probs
 sc, probs = gates.parse_scenarios(
     '```beehive-scenarios\n[{"id":"AC1","steps":[{"action":"teleport"}]}]\n```')
 assert sc == [] and probs, (sc, probs)
@@ -753,9 +764,13 @@ plan_text = (
     'secret-threshold reached","steps":['
     '{"action":"click","role":"button","name":"Start"},'
     '{"action":"wait","ms":1000},'
-    '{"action":"assertState","path":"timer","lt":42}]}]\n```\n')
+    '{"action":"assertState","path":"timer","lt":42}]},'
+    '{"id":"AC2","criterion":"reset visible","steps":['
+    '{"action":"assertVisible","role":"button","name":"Reset"}]},'
+    '{"id":"AC3","criterion":"status shown","steps":['
+    '{"action":"assertText","text":"Ready"}]}]\n```\n')
 public, scenarios, probs = gates.extract_scenarios(plan_text)
-assert probs == [] and len(scenarios) == 1, (scenarios, probs)
+assert probs == [] and len(scenarios) == 3, (scenarios, probs)
 assert "beehive-scenarios" not in public
 assert "secret-threshold" not in public and "42" not in public
 assert "sealed" in public
