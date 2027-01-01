@@ -1016,3 +1016,57 @@ if have_playwright:
                       "name": "Timer"}]}])
         assert probs == [], probs
     print("exact-name + state-visibility scenario fixtures passed")
+
+if have_playwright:
+    with tempfile.TemporaryDirectory() as td:
+        # Selected tab + swap: clicking the already-selected tab
+        # changes nothing legitimately; swapping From/To changes
+        # form values even when visible text is unchanged. Neither
+        # is a dead button. Number input is a spinbutton.
+        swap_app = {
+            "index.html": ("<main><h1>Converter</h1>"
+                           "<button id='tab' aria-selected='true'>"
+                           "Length</button>"
+                           "<label for='v'>Value to convert</label>"
+                           "<input id='v' type='number' value='2'>"
+                           "<select id='from'><option value='m'>"
+                           "Meters</option><option value='km'>"
+                           "Kilometers</option></select>"
+                           "<button id='swap'>Swap</button>"
+                           "<select id='to'><option value='km'>"
+                           "Kilometers</option><option value='m'>"
+                           "Meters</option></select>"
+                           "<button id='go'>Convert</button>"
+                           "<div id='result'>Result: Ready</div>"
+                           "</main><script src='app.js'></script>"),
+            "style.css": "body{margin:0;font-family:sans-serif}",
+            "app.js": ("document.getElementById('swap').onclick="
+                       "function(){var f=document.getElementById"
+                       "('from'),t=document.getElementById('to'),"
+                       "x=f.value;f.value=t.value;t.value=x;};"
+                       "document.getElementById('go').onclick="
+                       "function(){document.getElementById('result')"
+                       ".textContent='Result: done';};"
+                       "document.getElementById('tab').onclick="
+                       "function(){};")}
+        probs = gates.browser_gates(
+            swap_app, td + "/sw.jpg", genre="utility",
+            scenarios=[
+                {"id": "AC1", "criterion": "spinbutton label",
+                 "steps": [
+                     {"action": "fill", "role": "spinbutton",
+                      "name": "Value to convert", "value": "5"},
+                     {"action": "click", "role": "button",
+                      "name": "Convert"},
+                     {"action": "assertText",
+                      "text": "Result: done"}]},
+                {"id": "AC2", "criterion": "swap visible",
+                 "steps": [
+                     {"action": "assertVisible", "role": "button",
+                      "name": "Swap"}]},
+                {"id": "AC3", "criterion": "heading",
+                 "steps": [
+                     {"action": "assertVisible", "role": "heading",
+                      "name": "Converter"}]}])
+        assert probs == [], probs
+    print("selected-tab/swap/spinbutton fixtures passed")
