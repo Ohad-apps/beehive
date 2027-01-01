@@ -12,5 +12,12 @@
   "repo": "https://github.com/Ohad-apps/beehive-benchmark-pomodoro",
   "unjudged": true,
   "issue": 2
+ },
+ {
+  "name": "beehive-benchmark-taptarget",
+  "site": "https://github.com/Ohad-apps/beehive-benchmark-taptarget",
+  "repo": "https://github.com/Ohad-apps/beehive-benchmark-taptarget",
+  "unjudged": true,
+  "issue": 3
  }
 ]
