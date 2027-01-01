@@ -1,0 +1,1697 @@
+{
+ "generated": "2027-01-01",
+ "verified": 169,
+ "cors_ok": 158,
+ "apis": [
+  {
+   "name": "Cat Facts",
+   "category": "Animals",
+   "base": "https://catfact.ninja",
+   "example": "https://catfact.ninja/fact",
+   "cors": true,
+   "https": true,
+   "returns": "cat fact",
+   "notes": ""
+  },
+  {
+   "name": "Cataas",
+   "category": "Animals",
+   "base": "https://cataas.com",
+   "example": "https://cataas.com/cat?json=true",
+   "cors": true,
+   "https": true,
+   "returns": "cat image",
+   "notes": ""
+  },
+  {
+   "name": "Dog CEO",
+   "category": "Animals",
+   "base": "https://dog.ceo",
+   "example": "https://dog.ceo/api/breeds/image/random",
+   "cors": true,
+   "https": true,
+   "returns": "random dog image URL",
+   "notes": ""
+  },
+  {
+   "name": "Dog Facts",
+   "category": "Animals",
+   "base": "https://dogapi.dog",
+   "example": "https://dogapi.dog/api/v2/facts?limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "dog facts",
+   "notes": ""
+  },
+  {
+   "name": "MeowFacts",
+   "category": "Animals",
+   "base": "https://meowfacts.herokuapp.com",
+   "example": "https://meowfacts.herokuapp.com/",
+   "cors": true,
+   "https": true,
+   "returns": "cat fact",
+   "notes": ""
+  },
+  {
+   "name": "RandomDog",
+   "category": "Animals",
+   "base": "https://random.dog",
+   "example": "https://random.dog/woof.json",
+   "cors": true,
+   "https": true,
+   "returns": "random dog media URL",
+   "notes": ""
+  },
+  {
+   "name": "RandomFox",
+   "category": "Animals",
+   "base": "https://randomfox.ca",
+   "example": "https://randomfox.ca/floof/",
+   "cors": true,
+   "https": true,
+   "returns": "random fox image",
+   "notes": ""
+  },
+  {
+   "name": "TheCatAPI (no key basic)",
+   "category": "Animals",
+   "base": "https://api.thecatapi.com",
+   "example": "https://api.thecatapi.com/v1/images/search",
+   "cors": true,
+   "https": true,
+   "returns": "cat image",
+   "notes": "key for more"
+  },
+  {
+   "name": "TheDogAPI (no key basic)",
+   "category": "Animals",
+   "base": "https://api.thedogapi.com",
+   "example": "https://api.thedogapi.com/v1/images/search",
+   "cors": true,
+   "https": true,
+   "returns": "dog image",
+   "notes": "key for more"
+  },
+  {
+   "name": "Kitsu",
+   "category": "Anime",
+   "base": "https://kitsu.io",
+   "example": "https://kitsu.io/api/edge/anime?filter[text]=naruto&page[limit]=1",
+   "cors": true,
+   "https": true,
+   "returns": "anime",
+   "notes": ""
+  },
+  {
+   "name": "Nekos.best",
+   "category": "Anime",
+   "base": "https://nekos.best",
+   "example": "https://nekos.best/api/v2/neko",
+   "cors": true,
+   "https": true,
+   "returns": "anime image",
+   "notes": ""
+  },
+  {
+   "name": "Studio Ghibli",
+   "category": "Anime",
+   "base": "https://ghibliapi.vercel.app",
+   "example": "https://ghibliapi.vercel.app/films",
+   "cors": true,
+   "https": true,
+   "returns": "Ghibli films",
+   "notes": ""
+  },
+  {
+   "name": "Met Museum",
+   "category": "Art",
+   "base": "https://collectionapi.metmuseum.org",
+   "example": "https://collectionapi.metmuseum.org/public/collection/v1/objects/436535",
+   "cors": true,
+   "https": true,
+   "returns": "art objects",
+   "notes": "80/sec"
+  },
+  {
+   "name": "PoetryDB",
+   "category": "Books",
+   "base": "https://poetrydb.org",
+   "example": "https://poetrydb.org/title/Ozymandias",
+   "cors": true,
+   "https": true,
+   "returns": "poems",
+   "notes": ""
+  },
+  {
+   "name": "Hebcal",
+   "category": "Calendar",
+   "base": "https://www.hebcal.com",
+   "example": "https://www.hebcal.com/hebcal?v=1&cfg=json&maj=on&year=2027&month=1",
+   "cors": true,
+   "https": true,
+   "returns": "Jewish holidays",
+   "notes": ""
+  },
+  {
+   "name": "Nager Holidays",
+   "category": "Calendar",
+   "base": "https://date.nager.at",
+   "example": "https://date.nager.at/api/v3/PublicHolidays/2027/US",
+   "cors": true,
+   "https": true,
+   "returns": "public holidays",
+   "notes": "IL returns 204 (no data)"
+  },
+  {
+   "name": "UK Bank Holidays",
+   "category": "Calendar",
+   "base": "https://www.gov.uk",
+   "example": "https://www.gov.uk/bank-holidays.json",
+   "cors": true,
+   "https": true,
+   "returns": "UK holidays",
+   "notes": ""
+  },
+  {
+   "name": "QuickChart",
+   "category": "Charts",
+   "base": "https://quickchart.io",
+   "example": "https://quickchart.io/chart?c=%7Btype:%27bar%27,data:%7Blabels:%5B%27a%27%5D,datasets:%5B%7Bdata:%5B1%5D%7D%5D%7D%7D",
+   "cors": true,
+   "https": true,
+   "returns": "chart image",
+   "notes": ""
+  },
+  {
+   "name": "Colormind",
+   "category": "Colors",
+   "base": "http://colormind.io",
+   "example": "http://colormind.io/list/",
+   "cors": true,
+   "https": false,
+   "returns": "palettes list",
+   "notes": "http; HTTP only: browser mixed-content will block on GitHub Pages; APK/server only"
+  },
+  {
+   "name": "The Color API",
+   "category": "Colors",
+   "base": "https://www.thecolorapi.com",
+   "example": "https://www.thecolorapi.com/id?hex=FFD700",
+   "cors": true,
+   "https": true,
+   "returns": "color info/schemes",
+   "notes": ""
+  },
+  {
+   "name": "Binance Public",
+   "category": "Crypto",
+   "base": "https://data-api.binance.vision",
+   "example": "https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT",
+   "cors": true,
+   "https": true,
+   "returns": "spot price",
+   "notes": "weight limits"
+  },
+  {
+   "name": "Blockchain.info Ticker",
+   "category": "Crypto",
+   "base": "https://blockchain.info",
+   "example": "https://blockchain.info/ticker",
+   "cors": true,
+   "https": true,
+   "returns": "BTC price",
+   "notes": ""
+  },
+  {
+   "name": "CoinGecko",
+   "category": "Crypto",
+   "base": "https://api.coingecko.com",
+   "example": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd",
+   "cors": true,
+   "https": true,
+   "returns": "crypto prices",
+   "notes": "~5-15/min"
+  },
+  {
+   "name": "CoinPaprika",
+   "category": "Crypto",
+   "base": "https://api.coinpaprika.com",
+   "example": "https://api.coinpaprika.com/v1/tickers/btc-bitcoin",
+   "cors": true,
+   "https": true,
+   "returns": "crypto ticker",
+   "notes": ""
+  },
+  {
+   "name": "Coinbase Public",
+   "category": "Crypto",
+   "base": "https://api.coinbase.com",
+   "example": "https://api.coinbase.com/v2/exchange-rates?currency=BTC",
+   "cors": true,
+   "https": true,
+   "returns": "exchange rates",
+   "notes": ""
+  },
+  {
+   "name": "Kraken Public",
+   "category": "Crypto",
+   "base": "https://api.kraken.com",
+   "example": "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
+   "cors": true,
+   "https": true,
+   "returns": "ticker",
+   "notes": ""
+  },
+  {
+   "name": "Mempool.space",
+   "category": "Crypto",
+   "base": "https://mempool.space",
+   "example": "https://mempool.space/api/mempool",
+   "cors": true,
+   "https": true,
+   "returns": "BTC mempool/fees",
+   "notes": ""
+  },
+  {
+   "name": "ExchangeRate open",
+   "category": "Currency",
+   "base": "https://open.er-api.com",
+   "example": "https://open.er-api.com/v6/latest/USD",
+   "cors": true,
+   "https": true,
+   "returns": "exchange rates",
+   "notes": ""
+  },
+  {
+   "name": "Frankfurter",
+   "category": "Currency",
+   "base": "https://api.frankfurter.app",
+   "example": "https://api.frankfurter.app/latest?from=USD&to=ILS",
+   "cors": true,
+   "https": true,
+   "returns": "ECB exchange rates",
+   "notes": ""
+  },
+  {
+   "name": "Carbon Intensity UK",
+   "category": "Data",
+   "base": "https://api.carbonintensity.org.uk",
+   "example": "https://api.carbonintensity.org.uk/intensity",
+   "cors": true,
+   "https": true,
+   "returns": "UK grid carbon",
+   "notes": ""
+  },
+  {
+   "name": "World Bank",
+   "category": "Data",
+   "base": "https://api.worldbank.org",
+   "example": "https://api.worldbank.org/v2/country/IL?format=json",
+   "cors": true,
+   "https": true,
+   "returns": "country indicators",
+   "notes": ""
+  },
+  {
+   "name": "Cloudflare DNS",
+   "category": "Dev",
+   "base": "https://cloudflare-dns.com",
+   "example": "https://cloudflare-dns.com/dns-query?name=example.com&type=A",
+   "cors": true,
+   "https": true,
+   "returns": "DNS over HTTPS",
+   "notes": "needs Accept: application/dns-json"
+  },
+  {
+   "name": "Disify Email",
+   "category": "Dev",
+   "base": "https://www.disify.com",
+   "example": "https://www.disify.com/api/email/test@gmail.com",
+   "cors": true,
+   "https": true,
+   "returns": "email validation",
+   "notes": ""
+  },
+  {
+   "name": "DummyJSON",
+   "category": "Dev",
+   "base": "https://dummyjson.com",
+   "example": "https://dummyjson.com/products/1",
+   "cors": true,
+   "https": true,
+   "returns": "fake products/users",
+   "notes": ""
+  },
+  {
+   "name": "FakerAPI",
+   "category": "Dev",
+   "base": "https://fakerapi.it",
+   "example": "https://fakerapi.it/api/v1/persons?_quantity=1",
+   "cors": true,
+   "https": true,
+   "returns": "fake data",
+   "notes": ""
+  },
+  {
+   "name": "GitHub Public",
+   "category": "Dev",
+   "base": "https://api.github.com",
+   "example": "https://api.github.com/repos/Ohad-apps/beehive",
+   "cors": true,
+   "https": true,
+   "returns": "repos/users",
+   "notes": "60/hr anon"
+  },
+  {
+   "name": "Google DNS",
+   "category": "Dev",
+   "base": "https://dns.google",
+   "example": "https://dns.google/resolve?name=example.com&type=A",
+   "cors": true,
+   "https": true,
+   "returns": "DNS JSON",
+   "notes": ""
+  },
+  {
+   "name": "JSONPlaceholder",
+   "category": "Dev",
+   "base": "https://jsonplaceholder.typicode.com",
+   "example": "https://jsonplaceholder.typicode.com/posts/1",
+   "cors": true,
+   "https": true,
+   "returns": "fake REST data",
+   "notes": ""
+  },
+  {
+   "name": "Open Source Insights",
+   "category": "Dev",
+   "base": "https://api.deps.dev",
+   "example": "https://api.deps.dev/v3/systems/npm/packages/react",
+   "cors": true,
+   "https": true,
+   "returns": "package deps/licenses",
+   "notes": ""
+  },
+  {
+   "name": "PyPI",
+   "category": "Dev",
+   "base": "https://pypi.org",
+   "example": "https://pypi.org/pypi/requests/json",
+   "cors": true,
+   "https": true,
+   "returns": "package metadata",
+   "notes": ""
+  },
+  {
+   "name": "RandomUser",
+   "category": "Dev",
+   "base": "https://randomuser.me",
+   "example": "https://randomuser.me/api/",
+   "cors": true,
+   "https": true,
+   "returns": "fake user",
+   "notes": ""
+  },
+  {
+   "name": "ReqRes",
+   "category": "Dev",
+   "base": "https://reqres.in",
+   "example": "https://reqres.in/api/users/2",
+   "cors": true,
+   "https": true,
+   "returns": "fake users",
+   "notes": "key now?"
+  },
+  {
+   "name": "StackExchange",
+   "category": "Dev",
+   "base": "https://api.stackexchange.com",
+   "example": "https://api.stackexchange.com/2.3/questions?order=desc&sort=activity&site=stackoverflow&pagesize=1",
+   "cors": true,
+   "https": true,
+   "returns": "SO questions",
+   "notes": "300/day anon"
+  },
+  {
+   "name": "cdnjs",
+   "category": "Dev",
+   "base": "https://api.cdnjs.com",
+   "example": "https://api.cdnjs.com/libraries/react?fields=version",
+   "cors": true,
+   "https": true,
+   "returns": "CDN libraries",
+   "notes": ""
+  },
+  {
+   "name": "httpbin",
+   "category": "Dev",
+   "base": "https://httpbin.org",
+   "example": "https://httpbin.org/get",
+   "cors": true,
+   "https": true,
+   "returns": "HTTP echo test",
+   "notes": ""
+  },
+  {
+   "name": "jsDelivr Data",
+   "category": "Dev",
+   "base": "https://data.jsdelivr.com",
+   "example": "https://data.jsdelivr.com/v1/packages/npm/react",
+   "cors": true,
+   "https": true,
+   "returns": "package files/versions",
+   "notes": ""
+  },
+  {
+   "name": "npm Registry",
+   "category": "Dev",
+   "base": "https://registry.npmjs.org",
+   "example": "https://registry.npmjs.org/react/latest",
+   "cors": true,
+   "https": true,
+   "returns": "package metadata",
+   "notes": ""
+  },
+  {
+   "name": "Universities",
+   "category": "Education",
+   "base": "http://universities.hipolabs.com",
+   "example": "http://universities.hipolabs.com/search?country=Israel",
+   "cors": true,
+   "https": false,
+   "returns": "universities",
+   "notes": "http; HTTP only: browser mixed-content will block on GitHub Pages; APK/server only"
+  },
+  {
+   "name": "Fontsource",
+   "category": "Fonts",
+   "base": "https://api.fontsource.org",
+   "example": "https://api.fontsource.org/v1/fonts/inter",
+   "cors": true,
+   "https": true,
+   "returns": "font metadata/files",
+   "notes": ""
+  },
+  {
+   "name": "Google Fonts CSS",
+   "category": "Fonts",
+   "base": "https://fonts.googleapis.com",
+   "example": "https://fonts.googleapis.com/css2?family=Inter",
+   "cors": true,
+   "https": true,
+   "returns": "font CSS",
+   "notes": ""
+  },
+  {
+   "name": "Fruityvice",
+   "category": "Food",
+   "base": "https://www.fruityvice.com",
+   "example": "https://www.fruityvice.com/api/fruit/apple",
+   "cors": false,
+   "https": true,
+   "returns": "fruit nutrition",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "Open Food Facts",
+   "category": "Food",
+   "base": "https://world.openfoodfacts.org",
+   "example": "https://world.openfoodfacts.org/api/v2/product/3017620422003.json",
+   "cors": true,
+   "https": true,
+   "returns": "food product/nutrition",
+   "notes": ""
+  },
+  {
+   "name": "TheCocktailDB",
+   "category": "Food",
+   "base": "https://www.thecocktaildb.com",
+   "example": "https://www.thecocktaildb.com/api/json/v1/1/random.php",
+   "cors": true,
+   "https": true,
+   "returns": "cocktails",
+   "notes": "test key 1"
+  },
+  {
+   "name": "TheMealDB",
+   "category": "Food",
+   "base": "https://www.themealdb.com",
+   "example": "https://www.themealdb.com/api/json/v1/1/random.php",
+   "cors": true,
+   "https": true,
+   "returns": "recipes",
+   "notes": "test key 1"
+  },
+  {
+   "name": "Agify",
+   "category": "Fun",
+   "base": "https://api.agify.io",
+   "example": "https://api.agify.io?name=ohad",
+   "cors": true,
+   "https": true,
+   "returns": "age from name",
+   "notes": "1000/day"
+  },
+  {
+   "name": "Bored API",
+   "category": "Fun",
+   "base": "https://www.boredapi.com",
+   "example": "https://www.boredapi.com/api/activity",
+   "cors": true,
+   "https": true,
+   "returns": "activity idea",
+   "notes": ""
+  },
+  {
+   "name": "EmojiHub",
+   "category": "Fun",
+   "base": "https://emojihub.yurace.pro",
+   "example": "https://emojihub.yurace.pro/api/random",
+   "cors": true,
+   "https": true,
+   "returns": "random emoji",
+   "notes": ""
+  },
+  {
+   "name": "Genderize",
+   "category": "Fun",
+   "base": "https://api.genderize.io",
+   "example": "https://api.genderize.io?name=ohad",
+   "cors": true,
+   "https": true,
+   "returns": "gender from name",
+   "notes": "1000/day"
+  },
+  {
+   "name": "Nationalize",
+   "category": "Fun",
+   "base": "https://api.nationalize.io",
+   "example": "https://api.nationalize.io?name=ohad",
+   "cors": true,
+   "https": true,
+   "returns": "nationality from name",
+   "notes": "1000/day"
+  },
+  {
+   "name": "Chess.com Public",
+   "category": "Games",
+   "base": "https://api.chess.com",
+   "example": "https://api.chess.com/pub/player/hikaru",
+   "cors": true,
+   "https": true,
+   "returns": "chess player/stats",
+   "notes": ""
+  },
+  {
+   "name": "Deck of Cards",
+   "category": "Games",
+   "base": "https://deckofcardsapi.com",
+   "example": "https://deckofcardsapi.com/api/deck/new/shuffle/?deck_count=1",
+   "cors": true,
+   "https": true,
+   "returns": "card deck state",
+   "notes": ""
+  },
+  {
+   "name": "Digimon API",
+   "category": "Games",
+   "base": "https://digi-api.com",
+   "example": "https://digi-api.com/api/v1/digimon/1",
+   "cors": true,
+   "https": true,
+   "returns": "Digimon",
+   "notes": ""
+  },
+  {
+   "name": "FreeToGame",
+   "category": "Games",
+   "base": "https://www.freetogame.com",
+   "example": "https://www.freetogame.com/api/games",
+   "cors": true,
+   "https": true,
+   "returns": "free games list",
+   "notes": ""
+  },
+  {
+   "name": "Harry Potter API",
+   "category": "Games",
+   "base": "https://hp-api.onrender.com",
+   "example": "https://hp-api.onrender.com/api/characters",
+   "cors": true,
+   "https": true,
+   "returns": "HP characters",
+   "notes": ""
+  },
+  {
+   "name": "Lichess Public",
+   "category": "Games",
+   "base": "https://lichess.org",
+   "example": "https://lichess.org/api/user/DrNykterstein",
+   "cors": true,
+   "https": true,
+   "returns": "chess user",
+   "notes": ""
+  },
+  {
+   "name": "MMO Games",
+   "category": "Games",
+   "base": "https://www.mmobomb.com",
+   "example": "https://www.mmobomb.com/api1/games",
+   "cors": true,
+   "https": true,
+   "returns": "MMO games",
+   "notes": ""
+  },
+  {
+   "name": "Magic Scryfall",
+   "category": "Games",
+   "base": "https://api.scryfall.com",
+   "example": "https://api.scryfall.com/cards/random",
+   "cors": true,
+   "https": true,
+   "returns": "MTG cards",
+   "notes": "10/sec"
+  },
+  {
+   "name": "Open Trivia DB",
+   "category": "Games",
+   "base": "https://opentdb.com",
+   "example": "https://opentdb.com/api.php?amount=1",
+   "cors": true,
+   "https": true,
+   "returns": "trivia questions",
+   "notes": "1/5s/IP"
+  },
+  {
+   "name": "OpenDota",
+   "category": "Games",
+   "base": "https://api.opendota.com",
+   "example": "https://api.opendota.com/api/heroes",
+   "cors": true,
+   "https": true,
+   "returns": "Dota heroes/stats",
+   "notes": ""
+  },
+  {
+   "name": "PokeAPI",
+   "category": "Games",
+   "base": "https://pokeapi.co",
+   "example": "https://pokeapi.co/api/v2/pokemon/pikachu",
+   "cors": true,
+   "https": true,
+   "returns": "Pokemon data/sprites",
+   "notes": "fair use"
+  },
+  {
+   "name": "Rick and Morty",
+   "category": "Games",
+   "base": "https://rickandmortyapi.com",
+   "example": "https://rickandmortyapi.com/api/character/1",
+   "cors": true,
+   "https": true,
+   "returns": "characters",
+   "notes": ""
+  },
+  {
+   "name": "SWAPI",
+   "category": "Games",
+   "base": "https://swapi.dev",
+   "example": "https://swapi.dev/api/people/1/",
+   "cors": true,
+   "https": true,
+   "returns": "Star Wars data",
+   "notes": "10k/day"
+  },
+  {
+   "name": "Sudoku API",
+   "category": "Games",
+   "base": "https://sudoku-api.vercel.app",
+   "example": "https://sudoku-api.vercel.app/api/dosuku",
+   "cors": true,
+   "https": true,
+   "returns": "sudoku puzzle+solution",
+   "notes": ""
+  },
+  {
+   "name": "Superhero API (static)",
+   "category": "Games",
+   "base": "https://akabab.github.io",
+   "example": "https://akabab.github.io/superhero-api/api/id/70.json",
+   "cors": true,
+   "https": true,
+   "returns": "superheroes",
+   "notes": ""
+  },
+  {
+   "name": "Valorant API",
+   "category": "Games",
+   "base": "https://valorant-api.com",
+   "example": "https://valorant-api.com/v1/agents",
+   "cors": true,
+   "https": true,
+   "returns": "Valorant agents",
+   "notes": ""
+  },
+  {
+   "name": "YuGiOh API",
+   "category": "Games",
+   "base": "https://db.ygoprodeck.com",
+   "example": "https://db.ygoprodeck.com/api/v7/cardinfo.php?name=Dark%20Magician",
+   "cors": true,
+   "https": true,
+   "returns": "Yu-Gi-Oh cards",
+   "notes": "20/sec"
+  },
+  {
+   "name": "BigDataCloud Reverse",
+   "category": "Geography",
+   "base": "https://api.bigdatacloud.net",
+   "example": "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=32.08&longitude=34.78&localityLanguage=en",
+   "cors": true,
+   "https": true,
+   "returns": "reverse geocode",
+   "notes": ""
+  },
+  {
+   "name": "CountriesNow",
+   "category": "Geography",
+   "base": "https://countriesnow.space",
+   "example": "https://countriesnow.space/api/v0.1/countries/capital",
+   "cors": true,
+   "https": true,
+   "returns": "countries/capitals",
+   "notes": ""
+  },
+  {
+   "name": "GeoJS",
+   "category": "Geography",
+   "base": "https://get.geojs.io",
+   "example": "https://get.geojs.io/v1/ip/geo.json",
+   "cors": true,
+   "https": true,
+   "returns": "IP geo",
+   "notes": ""
+  },
+  {
+   "name": "Nominatim",
+   "category": "Geography",
+   "base": "https://nominatim.openstreetmap.org",
+   "example": "https://nominatim.openstreetmap.org/search?q=Tel+Aviv&format=json&limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "geocoding",
+   "notes": "1/sec, UA"
+  },
+  {
+   "name": "Open Elevation",
+   "category": "Geography",
+   "base": "https://api.open-elevation.com",
+   "example": "https://api.open-elevation.com/api/v1/lookup?locations=32.08,34.78",
+   "cors": true,
+   "https": true,
+   "returns": "elevation",
+   "notes": ""
+  },
+  {
+   "name": "Open-Meteo Geocoding",
+   "category": "Geography",
+   "base": "https://geocoding-api.open-meteo.com",
+   "example": "https://geocoding-api.open-meteo.com/v1/search?name=Tel%20Aviv&count=1",
+   "cors": true,
+   "https": true,
+   "returns": "place search coordinates",
+   "notes": ""
+  },
+  {
+   "name": "Overpass",
+   "category": "Geography",
+   "base": "https://overpass-api.de",
+   "example": "https://overpass-api.de/api/status",
+   "cors": false,
+   "https": true,
+   "returns": "OSM POI query (POST)",
+   "notes": "fair use; No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "Photon Geocoder",
+   "category": "Geography",
+   "base": "https://photon.komoot.io",
+   "example": "https://photon.komoot.io/api/?q=Tel%20Aviv&limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "geocoding/autocomplete",
+   "notes": ""
+  },
+  {
+   "name": "Zippopotam",
+   "category": "Geography",
+   "base": "https://api.zippopotam.us",
+   "example": "https://api.zippopotam.us/us/90210",
+   "cors": true,
+   "https": true,
+   "returns": "postal code place",
+   "notes": ""
+  },
+  {
+   "name": "ip-api (http)",
+   "category": "Geography",
+   "base": "http://ip-api.com",
+   "example": "http://ip-api.com/json/8.8.8.8",
+   "cors": true,
+   "https": false,
+   "returns": "IP location",
+   "notes": "45/min, http free; HTTP only: browser mixed-content will block on GitHub Pages; APK/server only"
+  },
+  {
+   "name": "ipapi.co",
+   "category": "Geography",
+   "base": "https://ipapi.co",
+   "example": "https://ipapi.co/json/",
+   "cors": true,
+   "https": true,
+   "returns": "IP location",
+   "notes": "1000/day"
+  },
+  {
+   "name": "ipify",
+   "category": "Geography",
+   "base": "https://api.ipify.org",
+   "example": "https://api.ipify.org?format=json",
+   "cors": true,
+   "https": true,
+   "returns": "your IP",
+   "notes": ""
+  },
+  {
+   "name": "Disease.sh",
+   "category": "Health",
+   "base": "https://disease.sh",
+   "example": "https://disease.sh/v3/covid-19/countries/Israel",
+   "cors": true,
+   "https": true,
+   "returns": "COVID stats",
+   "notes": ""
+  },
+  {
+   "name": "openFDA",
+   "category": "Health",
+   "base": "https://api.fda.gov",
+   "example": "https://api.fda.gov/drug/label.json?limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "FDA drug labels",
+   "notes": "240/min"
+  },
+  {
+   "name": "Bacon Mockup",
+   "category": "Images",
+   "base": "https://baconmockup.com",
+   "example": "https://baconmockup.com/300/200/",
+   "cors": false,
+   "https": true,
+   "returns": "bacon placeholder",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "Country Flags API",
+   "category": "Images",
+   "base": "https://flagsapi.com",
+   "example": "https://flagsapi.com/IL/flat/64.png",
+   "cors": false,
+   "https": true,
+   "returns": "flag image",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "DiceBear",
+   "category": "Images",
+   "base": "https://api.dicebear.com",
+   "example": "https://api.dicebear.com/9.x/bottts/svg?seed=Felix",
+   "cors": true,
+   "https": true,
+   "returns": "avatar SVG",
+   "notes": ""
+  },
+  {
+   "name": "DummyImage",
+   "category": "Images",
+   "base": "https://dummyimage.com",
+   "example": "https://dummyimage.com/600x400/000/fff",
+   "cors": true,
+   "https": true,
+   "returns": "placeholder image",
+   "notes": ""
+  },
+  {
+   "name": "HTTP Cat",
+   "category": "Images",
+   "base": "https://http.cat",
+   "example": "https://http.cat/404",
+   "cors": true,
+   "https": true,
+   "returns": "cat per HTTP status",
+   "notes": ""
+  },
+  {
+   "name": "Picsum",
+   "category": "Images",
+   "base": "https://picsum.photos",
+   "example": "https://picsum.photos/v2/list?page=1&limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "placeholder photos",
+   "notes": ""
+  },
+  {
+   "name": "PlaceBear",
+   "category": "Images",
+   "base": "https://placebear.com",
+   "example": "https://placebear.com/200/300",
+   "cors": false,
+   "https": true,
+   "returns": "bear placeholder",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "Placehold.co",
+   "category": "Images",
+   "base": "https://placehold.co",
+   "example": "https://placehold.co/600x400/png",
+   "cors": true,
+   "https": true,
+   "returns": "placeholder image",
+   "notes": ""
+  },
+  {
+   "name": "Simple Icons CDN",
+   "category": "Images",
+   "base": "https://cdn.simpleicons.org",
+   "example": "https://cdn.simpleicons.org/github",
+   "cors": true,
+   "https": true,
+   "returns": "brand icon SVG",
+   "notes": ""
+  },
+  {
+   "name": "UI Avatars",
+   "category": "Images",
+   "base": "https://ui-avatars.com",
+   "example": "https://ui-avatars.com/api/?name=Ohad+Levin",
+   "cors": true,
+   "https": true,
+   "returns": "initials avatar",
+   "notes": ""
+  },
+  {
+   "name": "flagcdn",
+   "category": "Images",
+   "base": "https://flagcdn.com",
+   "example": "https://flagcdn.com/w320/il.png",
+   "cors": true,
+   "https": true,
+   "returns": "flag image",
+   "notes": ""
+  },
+  {
+   "name": "Chuck Norris",
+   "category": "Jokes",
+   "base": "https://api.chucknorris.io",
+   "example": "https://api.chucknorris.io/jokes/random",
+   "cors": true,
+   "https": true,
+   "returns": "Chuck Norris joke",
+   "notes": ""
+  },
+  {
+   "name": "JokeAPI",
+   "category": "Jokes",
+   "base": "https://v2.jokeapi.dev",
+   "example": "https://v2.jokeapi.dev/joke/Programming?safe-mode",
+   "cors": true,
+   "https": true,
+   "returns": "jokes by category",
+   "notes": "120/min"
+  },
+  {
+   "name": "icanhazdadjoke",
+   "category": "Jokes",
+   "base": "https://icanhazdadjoke.com",
+   "example": "https://icanhazdadjoke.com/",
+   "cors": true,
+   "https": true,
+   "returns": "dad joke",
+   "notes": "needs Accept: application/json"
+  },
+  {
+   "name": "AlQuran Cloud",
+   "category": "Knowledge",
+   "base": "https://api.alquran.cloud",
+   "example": "https://api.alquran.cloud/v1/surah/1",
+   "cors": true,
+   "https": true,
+   "returns": "Quran text",
+   "notes": ""
+  },
+  {
+   "name": "Archive.org",
+   "category": "Knowledge",
+   "base": "https://archive.org",
+   "example": "https://archive.org/advancedsearch.php?q=dune&rows=1&output=json",
+   "cors": true,
+   "https": true,
+   "returns": "archive search",
+   "notes": ""
+  },
+  {
+   "name": "Bible API",
+   "category": "Knowledge",
+   "base": "https://bible-api.com",
+   "example": "https://bible-api.com/john+3:16",
+   "cors": true,
+   "https": true,
+   "returns": "Bible verse",
+   "notes": ""
+  },
+  {
+   "name": "Crossref",
+   "category": "Knowledge",
+   "base": "https://api.crossref.org",
+   "example": "https://api.crossref.org/works?rows=1&query=dune",
+   "cors": true,
+   "https": true,
+   "returns": "papers/DOI",
+   "notes": ""
+  },
+  {
+   "name": "Nobel Prize",
+   "category": "Knowledge",
+   "base": "https://api.nobelprize.org",
+   "example": "https://api.nobelprize.org/2.1/laureates?limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "laureates",
+   "notes": ""
+  },
+  {
+   "name": "OpenAlex",
+   "category": "Knowledge",
+   "base": "https://api.openalex.org",
+   "example": "https://api.openalex.org/works/W2741809807",
+   "cors": true,
+   "https": true,
+   "returns": "scholarly works",
+   "notes": ""
+  },
+  {
+   "name": "Sefaria",
+   "category": "Knowledge",
+   "base": "https://www.sefaria.org",
+   "example": "https://www.sefaria.org/api/texts/Genesis.1.1",
+   "cors": true,
+   "https": true,
+   "returns": "Jewish texts",
+   "notes": ""
+  },
+  {
+   "name": "Wikidata",
+   "category": "Knowledge",
+   "base": "https://www.wikidata.org",
+   "example": "https://www.wikidata.org/wiki/Special:EntityData/Q33935.json",
+   "cors": true,
+   "https": true,
+   "returns": "structured entity",
+   "notes": ""
+  },
+  {
+   "name": "Wikipedia REST",
+   "category": "Knowledge",
+   "base": "https://en.wikipedia.org",
+   "example": "https://en.wikipedia.org/api/rest_v1/page/summary/Tel_Aviv",
+   "cors": true,
+   "https": true,
+   "returns": "article summary",
+   "notes": ""
+  },
+  {
+   "name": "CARTO Basemaps",
+   "category": "Maps",
+   "base": "https://basemaps.cartocdn.com",
+   "example": "https://basemaps.cartocdn.com/light_all/10/612/408.png",
+   "cors": true,
+   "https": true,
+   "returns": "map tile",
+   "notes": ""
+  },
+  {
+   "name": "OSM Tiles",
+   "category": "Maps",
+   "base": "https://tile.openstreetmap.org",
+   "example": "https://tile.openstreetmap.org/10/612/408.png",
+   "cors": true,
+   "https": true,
+   "returns": "map tile",
+   "notes": "tile policy"
+  },
+  {
+   "name": "OSRM",
+   "category": "Maps",
+   "base": "https://router.project-osrm.org",
+   "example": "https://router.project-osrm.org/route/v1/driving/34.78,32.08;35.21,31.77?overview=false",
+   "cors": true,
+   "https": true,
+   "returns": "driving route",
+   "notes": "demo server"
+  },
+  {
+   "name": "OpenStreetMap API",
+   "category": "Maps",
+   "base": "https://api.openstreetmap.org",
+   "example": "https://api.openstreetmap.org/api/0.6/map?bbox=34.77,32.07,34.79,32.09",
+   "cors": true,
+   "https": true,
+   "returns": "OSM data",
+   "notes": ""
+  },
+  {
+   "name": "Valhalla Demo",
+   "category": "Maps",
+   "base": "https://valhalla1.openstreetmap.de",
+   "example": "https://valhalla1.openstreetmap.de/status",
+   "cors": true,
+   "https": true,
+   "returns": "routing",
+   "notes": ""
+  },
+  {
+   "name": "Math.js",
+   "category": "Math",
+   "base": "https://api.mathjs.org",
+   "example": "https://api.mathjs.org/v4/?expr=2%2B3",
+   "cors": true,
+   "https": true,
+   "returns": "evaluate math",
+   "notes": ""
+  },
+  {
+   "name": "Newton Math",
+   "category": "Math",
+   "base": "https://newton.now.sh",
+   "example": "https://newton.now.sh/api/v2/simplify/x^2-1",
+   "cors": true,
+   "https": true,
+   "returns": "symbolic math",
+   "notes": ""
+  },
+  {
+   "name": "Deezer",
+   "category": "Music",
+   "base": "https://api.deezer.com",
+   "example": "https://api.deezer.com/search?q=daft%20punk",
+   "cors": false,
+   "https": true,
+   "returns": "music search/previews",
+   "notes": "50/5s; No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "ListenBrainz",
+   "category": "Music",
+   "base": "https://api.listenbrainz.org",
+   "example": "https://api.listenbrainz.org/1/stats/sitewide/artists",
+   "cors": true,
+   "https": true,
+   "returns": "listening stats",
+   "notes": ""
+  },
+  {
+   "name": "Radio Browser",
+   "category": "Music",
+   "base": "https://de1.api.radio-browser.info",
+   "example": "https://de1.api.radio-browser.info/json/stations/search?country=Israel&limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "internet radio stations",
+   "notes": ""
+  },
+  {
+   "name": "SomaFM",
+   "category": "Music",
+   "base": "https://somafm.com",
+   "example": "https://somafm.com/channels.json",
+   "cors": true,
+   "https": true,
+   "returns": "radio channels/streams",
+   "notes": ""
+  },
+  {
+   "name": "iTunes Search",
+   "category": "Music",
+   "base": "https://itunes.apple.com",
+   "example": "https://itunes.apple.com/search?term=daft+punk&limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "music/apps search",
+   "notes": "~20/min"
+  },
+  {
+   "name": "Dev.to",
+   "category": "News",
+   "base": "https://dev.to",
+   "example": "https://dev.to/api/articles?per_page=1",
+   "cors": true,
+   "https": true,
+   "returns": "dev articles",
+   "notes": ""
+  },
+  {
+   "name": "HN Algolia Search",
+   "category": "News",
+   "base": "https://hn.algolia.com",
+   "example": "https://hn.algolia.com/api/v1/search?query=ai&hitsPerPage=1",
+   "cors": true,
+   "https": true,
+   "returns": "HN search",
+   "notes": ""
+  },
+  {
+   "name": "Hacker News",
+   "category": "News",
+   "base": "https://hacker-news.firebaseio.com",
+   "example": "https://hacker-news.firebaseio.com/v0/topstories.json",
+   "cors": true,
+   "https": true,
+   "returns": "HN top story ids",
+   "notes": ""
+  },
+  {
+   "name": "Barcode API",
+   "category": "QR",
+   "base": "https://barcodeapi.org",
+   "example": "https://barcodeapi.org/api/128/Hello",
+   "cors": true,
+   "https": true,
+   "returns": "barcode image",
+   "notes": ""
+  },
+  {
+   "name": "QRServer",
+   "category": "QR",
+   "base": "https://api.qrserver.com",
+   "example": "https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=beehive",
+   "cors": true,
+   "https": true,
+   "returns": "QR code image",
+   "notes": ""
+  },
+  {
+   "name": "QRTag",
+   "category": "QR",
+   "base": "https://qrtag.net",
+   "example": "https://qrtag.net/api/qr_4.png?url=https://example.com",
+   "cors": false,
+   "https": true,
+   "returns": "QR image",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "Advice Slip",
+   "category": "Quotes",
+   "base": "https://api.adviceslip.com",
+   "example": "https://api.adviceslip.com/advice",
+   "cors": true,
+   "https": true,
+   "returns": "random advice",
+   "notes": "cache 2s"
+  },
+  {
+   "name": "Affirmations",
+   "category": "Quotes",
+   "base": "https://www.affirmations.dev",
+   "example": "https://www.affirmations.dev/",
+   "cors": false,
+   "https": true,
+   "returns": "affirmation",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "Kanye Rest",
+   "category": "Quotes",
+   "base": "https://api.kanye.rest",
+   "example": "https://api.kanye.rest/",
+   "cors": true,
+   "https": true,
+   "returns": "Kanye quote",
+   "notes": ""
+  },
+  {
+   "name": "ZenQuotes",
+   "category": "Quotes",
+   "base": "https://zenquotes.io",
+   "example": "https://zenquotes.io/api/random",
+   "cors": false,
+   "https": true,
+   "returns": "quote",
+   "notes": "5/30s; No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "GBIF Species",
+   "category": "Science",
+   "base": "https://api.gbif.org",
+   "example": "https://api.gbif.org/v1/species/search?q=Apis&limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "species data",
+   "notes": ""
+  },
+  {
+   "name": "USGS Earthquake",
+   "category": "Science",
+   "base": "https://earthquake.usgs.gov",
+   "example": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson",
+   "cors": true,
+   "https": true,
+   "returns": "earthquakes GeoJSON",
+   "notes": ""
+  },
+  {
+   "name": "iNaturalist",
+   "category": "Science",
+   "base": "https://api.inaturalist.org",
+   "example": "https://api.inaturalist.org/v1/observations?per_page=1",
+   "cors": true,
+   "https": true,
+   "returns": "nature observations",
+   "notes": ""
+  },
+  {
+   "name": "EPSS CVE",
+   "category": "Security",
+   "base": "https://api.first.org",
+   "example": "https://api.first.org/data/v1/epss?cve=CVE-2021-44228",
+   "cors": true,
+   "https": true,
+   "returns": "CVE exploit score",
+   "notes": ""
+  },
+  {
+   "name": "Bluesky Public",
+   "category": "Social",
+   "base": "https://public.api.bsky.app",
+   "example": "https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=bsky.app",
+   "cors": true,
+   "https": true,
+   "returns": "profiles/posts",
+   "notes": ""
+  },
+  {
+   "name": "Lemmy",
+   "category": "Social",
+   "base": "https://lemmy.world",
+   "example": "https://lemmy.world/api/v3/site",
+   "cors": true,
+   "https": true,
+   "returns": "federated posts",
+   "notes": ""
+  },
+  {
+   "name": "Mastodon Public",
+   "category": "Social",
+   "base": "https://mastodon.social",
+   "example": "https://mastodon.social/api/v1/trends/tags?limit=1",
+   "cors": true,
+   "https": true,
+   "returns": "trending tags/posts",
+   "notes": ""
+  },
+  {
+   "name": "ISS Position",
+   "category": "Space",
+   "base": "https://api.wheretheiss.at",
+   "example": "https://api.wheretheiss.at/v1/satellites/25544",
+   "cors": true,
+   "https": true,
+   "returns": "ISS position",
+   "notes": "1/sec"
+  },
+  {
+   "name": "Open Notify ISS",
+   "category": "Space",
+   "base": "http://api.open-notify.org",
+   "example": "http://api.open-notify.org/iss-now.json",
+   "cors": true,
+   "https": false,
+   "returns": "ISS position",
+   "notes": "http; HTTP only: browser mixed-content will block on GitHub Pages; APK/server only"
+  },
+  {
+   "name": "People in Space",
+   "category": "Space",
+   "base": "http://api.open-notify.org",
+   "example": "http://api.open-notify.org/astros.json",
+   "cors": true,
+   "https": false,
+   "returns": "astronauts in space",
+   "notes": "http; HTTP only: browser mixed-content will block on GitHub Pages; APK/server only"
+  },
+  {
+   "name": "Sunrise-Sunset",
+   "category": "Space",
+   "base": "https://api.sunrise-sunset.org",
+   "example": "https://api.sunrise-sunset.org/json?lat=32.08&lng=34.78",
+   "cors": true,
+   "https": true,
+   "returns": "sunrise/sunset times",
+   "notes": ""
+  },
+  {
+   "name": "Jolpica F1",
+   "category": "Sports",
+   "base": "https://api.jolpi.ca",
+   "example": "https://api.jolpi.ca/ergast/f1/current/drivers.json",
+   "cors": true,
+   "https": true,
+   "returns": "F1 standings/history",
+   "notes": ""
+  },
+  {
+   "name": "OpenF1",
+   "category": "Sports",
+   "base": "https://api.openf1.org",
+   "example": "https://api.openf1.org/v1/drivers?session_key=latest",
+   "cors": true,
+   "https": true,
+   "returns": "F1 data",
+   "notes": ""
+  },
+  {
+   "name": "TheSportsDB",
+   "category": "Sports",
+   "base": "https://www.thesportsdb.com",
+   "example": "https://www.thesportsdb.com/api/v1/json/123/searchteams.php?t=Arsenal",
+   "cors": true,
+   "https": true,
+   "returns": "sports teams",
+   "notes": "shared test key 123"
+  },
+  {
+   "name": "TVmaze",
+   "category": "TV",
+   "base": "https://api.tvmaze.com",
+   "example": "https://api.tvmaze.com/search/shows?q=breaking",
+   "cors": true,
+   "https": true,
+   "returns": "TV shows",
+   "notes": "20/10s"
+  },
+  {
+   "name": "Bacon Ipsum",
+   "category": "Text",
+   "base": "https://baconipsum.com",
+   "example": "https://baconipsum.com/api/?type=all-meat&sentences=1",
+   "cors": true,
+   "https": true,
+   "returns": "placeholder text",
+   "notes": ""
+  },
+  {
+   "name": "Datamuse",
+   "category": "Text",
+   "base": "https://api.datamuse.com",
+   "example": "https://api.datamuse.com/words?ml=happy&max=3",
+   "cors": true,
+   "https": true,
+   "returns": "word finder/rhymes",
+   "notes": "100k/day"
+  },
+  {
+   "name": "DictionaryAPI",
+   "category": "Text",
+   "base": "https://api.dictionaryapi.dev",
+   "example": "https://api.dictionaryapi.dev/api/v2/entries/en/hello",
+   "cors": true,
+   "https": true,
+   "returns": "definitions/phonetics",
+   "notes": ""
+  },
+  {
+   "name": "Hipster Ipsum",
+   "category": "Text",
+   "base": "https://hipsum.co",
+   "example": "https://hipsum.co/api/?type=hipster-centric&sentences=1",
+   "cors": true,
+   "https": true,
+   "returns": "placeholder text",
+   "notes": ""
+  },
+  {
+   "name": "TimeAPI.io",
+   "category": "Time",
+   "base": "https://timeapi.io",
+   "example": "https://timeapi.io/api/Time/current/zone?timeZone=Asia/Jerusalem",
+   "cors": true,
+   "https": true,
+   "returns": "current time zone",
+   "notes": ""
+  },
+  {
+   "name": "ADSB.lol",
+   "category": "Transport",
+   "base": "https://api.adsb.lol",
+   "example": "https://api.adsb.lol/v2/lat/32.08/lon/34.78/dist/50",
+   "cors": false,
+   "https": true,
+   "returns": "live aircraft",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "CityBikes",
+   "category": "Transport",
+   "base": "https://api.citybik.es",
+   "example": "https://api.citybik.es/v2/networks",
+   "cors": true,
+   "https": true,
+   "returns": "bike share networks",
+   "notes": ""
+  },
+  {
+   "name": "OpenSky",
+   "category": "Transport",
+   "base": "https://opensky-network.org",
+   "example": "https://opensky-network.org/api/states/all?lamin=31&lomin=34&lamax=33&lomax=36",
+   "cors": true,
+   "https": true,
+   "returns": "live flights",
+   "notes": "400/day anon"
+  },
+  {
+   "name": "TfL",
+   "category": "Transport",
+   "base": "https://api.tfl.gov.uk",
+   "example": "https://api.tfl.gov.uk/Line/central/Status",
+   "cors": true,
+   "https": true,
+   "returns": "London transport status",
+   "notes": ""
+  },
+  {
+   "name": "7Timer",
+   "category": "Weather",
+   "base": "https://www.7timer.info",
+   "example": "https://www.7timer.info/bin/api.pl?lon=34.78&lat=32.08&product=astro&output=json",
+   "cors": false,
+   "https": true,
+   "returns": "astro/weather forecast",
+   "notes": "No CORS header: browser fetch blocked; use in APK or via proxy, images via <img> still OK"
+  },
+  {
+   "name": "MET Norway",
+   "category": "Weather",
+   "base": "https://api.met.no",
+   "example": "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=32.08&lon=34.78",
+   "cors": true,
+   "https": true,
+   "returns": "forecast (UA required)",
+   "notes": "UA required"
+  },
+  {
+   "name": "Open-Meteo Air Quality",
+   "category": "Weather",
+   "base": "https://air-quality-api.open-meteo.com",
+   "example": "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=32.08&longitude=34.78&current=pm10",
+   "cors": true,
+   "https": true,
+   "returns": "PM10/PM2.5 etc",
+   "notes": ""
+  },
+  {
+   "name": "Open-Meteo Climate",
+   "category": "Weather",
+   "base": "https://climate-api.open-meteo.com",
+   "example": "https://climate-api.open-meteo.com/v1/climate?latitude=32.08&longitude=34.78&start_date=2050-01-01&end_date=2050-01-02&models=CMCC_CM2_VHR4&daily=temperature_2m_mean",
+   "cors": true,
+   "https": true,
+   "returns": "climate projection",
+   "notes": ""
+  },
+  {
+   "name": "Open-Meteo Flood",
+   "category": "Weather",
+   "base": "https://flood-api.open-meteo.com",
+   "example": "https://flood-api.open-meteo.com/v1/flood?latitude=32.08&longitude=34.78&daily=river_discharge",
+   "cors": true,
+   "https": true,
+   "returns": "river discharge",
+   "notes": ""
+  },
+  {
+   "name": "Open-Meteo Forecast",
+   "category": "Weather",
+   "base": "https://api.open-meteo.com",
+   "example": "https://api.open-meteo.com/v1/forecast?latitude=32.08&longitude=34.78&current=temperature_2m",
+   "cors": true,
+   "https": true,
+   "returns": "current/hourly/daily weather JSON",
+   "notes": "~10k/day free"
+  },
+  {
+   "name": "Open-Meteo Marine",
+   "category": "Weather",
+   "base": "https://marine-api.open-meteo.com",
+   "example": "https://marine-api.open-meteo.com/v1/marine?latitude=32.08&longitude=34.78&current=wave_height",
+   "cors": true,
+   "https": true,
+   "returns": "wave height/direction",
+   "notes": ""
+  },
+  {
+   "name": "Sensor.Community",
+   "category": "Weather",
+   "base": "https://data.sensor.community",
+   "example": "https://data.sensor.community/airrohr/v1/filter/area=32.08,34.78,10",
+   "cors": true,
+   "https": true,
+   "returns": "air sensors",
+   "notes": ""
+  },
+  {
+   "name": "US NWS",
+   "category": "Weather",
+   "base": "https://api.weather.gov",
+   "example": "https://api.weather.gov/points/40.71,-74.01",
+   "cors": true,
+   "https": true,
+   "returns": "US weather",
+   "notes": "UA"
+  },
+  {
+   "name": "wttr.in",
+   "category": "Weather",
+   "base": "https://wttr.in",
+   "example": "https://wttr.in/TelAviv?format=j1",
+   "cors": true,
+   "https": true,
+   "returns": "weather JSON",
+   "notes": ""
+  }
+ ]
+}

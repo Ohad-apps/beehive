@@ -607,3 +607,83 @@ if wf_path.exists():
 print("startup-silence recovery + deferred APK QA fixtures passed")
 
 print("all beehive dry tests passed")
+
+# --- universal QA layers + free APIs ---
+import apis
+assert apis.VERIFIED == 169 and apis.CORS_OK == 158, apis.catalog_summary()
+assert len(apis.catalog_text().splitlines()) == 169
+cdn = {"index.html": "<script src='https://esm.sh/three'></script>",
+       "style.css": "", "app.js": "fetch('https://api.open-meteo.com/v1/forecast')"}
+probs = apis.external_url_problems(cdn, "web")
+assert any("esm.sh" in p and "not" in p for p in probs), probs
+assert any("without try/catch" in p for p in probs), probs
+ok_api = {"index.html": "", "style.css": "",
+          "app.js": "async function f(){try{await fetch('https://api.open-meteo.com/v1/forecast')}catch(e){showError()}}"}
+assert apis.external_url_problems(ok_api, "web") == []
+nocors = {"index.html": "", "style.css": "",
+          "app.js": "async function f(){try{await fetch('https://www.fruityvice.com/api/fruit/apple')}catch(e){}}"}
+assert any("no CORS" in p for p in apis.external_url_problems(nocors, "web"))
+assert apis.external_url_problems(nocors, "android-apk") == []
+sc, probs = gates.parse_scenarios(
+    'plan\n```beehive-scenarios\n[{"id":"AC1","criterion":"x",'
+    '"steps":[{"action":"click","role":"button","name":"Start"}]}]\n```')
+assert len(sc) == 1 and probs == [], (sc, probs)
+sc, probs = gates.parse_scenarios(
+    '```beehive-scenarios\n[{"id":"AC1","steps":[{"action":"teleport"}]}]\n```')
+assert sc == [] and probs, (sc, probs)
+assert gates.visible_bad_text("Score NaN undefined Infinity") == \
+    ["Infinity", "NaN", "undefined"] or set(
+        gates.visible_bad_text("Score NaN undefined")) == {"NaN", "undefined"}
+assert gates.progress_changed({"score": 0}, {"score": 5}, "", "")
+assert not gates.progress_changed({"score": 5}, {"score": 5}, "Score 5", "Score 5")
+print("universal QA + free API unit fixtures passed")
+
+if have_playwright:
+    import tempfile
+    # wingsuit-like: auto-start game, instant game over, every button
+    # hidden, no __appState, no progress -> must FAIL with named defects
+    wingsuit_like = {
+        "index.html": ("<main><h1>Wingsuit</h1><canvas id='cv' width='900' "
+                       "height='500' style='width:900px;height:500px'></canvas>"
+                       "<div id='hud'>Distance: 0</div>"
+                       "<div id='end' style='display:none'>Game Over "
+                       "<button id='restart'>Restart</button></div></main>"
+                       "<script src='app.js'></script>"),
+        "style.css": "body{margin:0}",
+        "app.js": ("const c=document.getElementById('cv').getContext('2d');"
+                   "c.fillStyle='skyblue';c.fillRect(0,0,900,500);"
+                   "setTimeout(()=>{document.getElementById('end')"
+                   ".style.display='block';},300);")}
+    good_timer = {
+        "index.html": ("<main><h1>Timer</h1><div id='t'>Time: 25</div>"
+                       "<button id='start'>Start</button>"
+                       "<button id='reset'>Reset</button></main>"
+                       "<script src='app.js'></script>"),
+        "style.css": "body{margin:0;font-family:sans-serif}",
+        "app.js": ("let left=25,timer=null;"
+                   "window.__appState={screen:'ready',timer:left,alive:true};"
+                   "function show(){document.getElementById('t')"
+                   ".textContent='Time: '+left;"
+                   "window.__appState.timer=left;}"
+                   "document.getElementById('start').onclick=()=>{"
+                   "window.__appState.screen='running';"
+                   "timer=setInterval(()=>{left--;show();},500);show();};"
+                   "document.getElementById('reset').onclick=()=>{"
+                   "clearInterval(timer);left=25;"
+                   "window.__appState.screen='ready';show();};")}
+    plan = ('```beehive-scenarios\n[{"id":"AC1","criterion":'
+            '"Given timer, When Start, Then timer decreases","steps":'
+            '[{"action":"click","role":"button","name":"Start"},'
+            '{"action":"wait","ms":1600},'
+            '{"action":"assertState","path":"timer","gt":0}]}]\n```')
+    with tempfile.TemporaryDirectory() as td:
+        probs = gates.browser_gates(wingsuit_like, td + "/w.jpg",
+                                    genre="game")
+        joined = " ".join(probs)
+        assert "zero interactions" in joined, probs
+        assert "within 2" in joined, probs
+        assert "__appState" in joined, probs
+        probs = gates.browser_gates(good_timer, td + "/t.jpg",
+                                    genre="utility", plan_text=plan)
+        assert probs == [], probs
+    print("universal QA browser regression fixtures passed")

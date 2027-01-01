@@ -9,7 +9,7 @@ Thresholds are deliberately conservative: a false positive burns a
 repair round, so only clear defects are flagged.
 """
 import re, subprocess, tempfile, threading, http.server, functools, json
-import shutil, time
+import shutil, time, hashlib, random
 from pathlib import Path
 
 BUILTINS = set("""alert confirm prompt parseInt parseFloat isNaN isFinite Number String Boolean Array Object Math JSON Date
@@ -579,12 +579,282 @@ def defect_signature(problem):
     text = re.sub(r"\d+(?:\.\d+)?", "#", text.lower())
     return re.sub(r"\s+", " ", text).strip()[:200]
 
-def browser_gates(files, shot_path, genre="utility", warnings=None):
-    """Playwright: load at phone + tablet viewports, layout gates at
-    both, click controls and screenshot at tablet size for the judge.
-    Non-defect click warnings (animated-but-clickable buttons) are
-    appended to `warnings` when a list is passed."""
+
+# ------------------------------------------------- universal QA (layers 1-3)
+# Layer 1 invariants, layer 2 time/life simulation, layer 3 spec
+# scenarios. Pure helpers are fixture-testable; browser_gates runs
+# them against the real page. Layers 4-6 (state exploration, fuzz,
+# perf) run as warnings only, never defects, until proven stable.
+GAME_OVER_RE = re.compile(
+    r"game over|you (?:win|lose|died)|victory|defeat|level complete|"
+    r"run (?:over|ended)|crashed|you crashed", re.I)
+PROGRESS_KEYS = ("score", "distance", "timer", "time", "elapsed",
+                 "progress", "points", "coins", "level", "speed",
+                 "altitude", "health", "lives", "remaining", "count")
+
+def visible_bad_text(text):
+    return sorted(set(re.findall(r"\b(NaN|undefined|Infinity)\b", text or "")))
+
+def numeric_state(state):
+    """Flatten numeric leaves of window.__appState (depth-limited)."""
+    out = {}
+    def walk(v, path, depth):
+        if depth > 3 or len(out) > 60:
+            return
+        if isinstance(v, bool):
+            return
+        if isinstance(v, (int, float)):
+            out[path] = float(v)
+        elif isinstance(v, dict):
+            for k, val in list(v.items())[:40]:
+                walk(val, f"{path}.{k}" if path else str(k), depth + 1)
+    walk(state, "", 0)
+    return out
+
+def progress_changed(before_state, after_state, before_text, after_text):
+    """True when a progress-like number moved, in __appState or HUD."""
+    b, a = numeric_state(before_state), numeric_state(after_state)
+    for k in set(b) & set(a):
+        if any(w in k.lower() for w in PROGRESS_KEYS) and b[k] != a[k]:
+            return True
+    def hud_numbers(t):
+        return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", t or "")]
+    return hud_numbers(before_text) != hud_numbers(after_text)
+
+def parse_scenarios(plan_text):
+    """Engineer bee writes acceptance scenarios as one fenced
+    ```beehive-scenarios JSON block: [{id, criterion, steps:[...]}].
+    Returns (scenarios, problems). Invalid JSON/schema is a named
+    problem, never a silent skip."""
+    m = re.search(r"```beehive-scenarios\s*(\[.*?\])\s*```",
+                  plan_text or "", re.S)
+    if not m:
+        return [], []
+    try:
+        data = json.loads(m.group(1))
+    except Exception as e:
+        return [], [f"scenario: beehive-scenarios block is not valid "
+                    f"JSON ({e}). Fix: engineer must emit a JSON array "
+                    f"of {{id, criterion, steps}} objects."]
+    problems, scenarios = [], []
+    actions = {"click", "fill", "press", "wait", "assertText",
+               "assertVisible", "assertNotVisible", "assertState"}
+    for i, sc in enumerate(data if isinstance(data, list) else []):
+        if not isinstance(sc, dict) or not isinstance(sc.get("steps"), list):
+            problems.append(f"scenario[{i}]: missing steps list. Fix: "
+                            f"each scenario needs id, criterion, steps.")
+            continue
+        bad = [st for st in sc["steps"]
+               if not isinstance(st, dict)
+               or st.get("action") not in actions]
+        if bad:
+            problems.append(
+                f"scenario[{sc.get('id', i)}]: unknown step action(s) "
+                f"{[b.get('action') for b in bad]}. Fix: use only "
+                f"{sorted(actions)}.")
+            continue
+        scenarios.append(sc)
+    return scenarios[:12], problems
+
+STATE_JS = """() => {
+  let state = null;
+  try { state = window.__appState ?? null;
+        if (typeof state === 'function') state = state();
+        state = JSON.parse(JSON.stringify(state)); } catch (e) {}
+  return {state, text: document.body.innerText.slice(0, 3000),
+          url: location.href,
+          longTasks: (window.__beehiveLongTasks || []).length};
+}"""
+
+INIT_JS = """() => { window.__beehiveLongTasks = [];
+  try { new PerformanceObserver(l => { for (const e of l.getEntries())
+    if (e.duration > 200) window.__beehiveLongTasks.push(e.duration);
+  }).observe({entryTypes: ['longtask']}); } catch (e) {} }"""
+
+def _locator(page, step):
+    """Resolve a scenario step target anchored to the real page:
+    role+name first (accessibility tree), then text, then selector."""
+    if step.get("role"):
+        return page.get_by_role(step["role"], name=step.get("name") or None)
+    if step.get("text"):
+        return page.get_by_text(step["text"], exact=False)
+    if step.get("selector"):
+        return page.locator(step["selector"])
+    return None
+
+def _run_scenarios(page, scenarios, url):
+    """Layer 3: validate every locator resolves to exactly one
+    element BEFORE running; then run each scenario on a fresh load.
+    Failures name the criterion and the concrete fix move."""
+    problems = []
+    for sc in scenarios:
+        sid = sc.get("id", "?")
+        crit = (sc.get("criterion") or "")[:160]
+        page.goto(url, wait_until="networkidle", timeout=30000)
+        page.wait_for_timeout(400)
+        invalid = []
+        for st in sc["steps"]:
+            if st["action"] in ("click", "fill", "assertVisible",
+                                "assertNotVisible"):
+                loc = _locator(page, st)
+                if loc is None:
+                    invalid.append(f"{st['action']} step has no "
+                                   f"role/text/selector target")
+                elif loc.count() != 1:
+                    invalid.append(
+                        f"{st['action']} target "
+                        f"{st.get('role') or ''} {st.get('name') or st.get('text') or st.get('selector') or ''} "
+                        f"resolves to {loc.count()} elements (need 1)")
+        if invalid:
+            problems.append(
+                f"scenario[{sid}]: invalid locator(s) rejected "
+                f"pre-run: {'; '.join(invalid)}. Criterion: {crit}. "
+                f"Fix: the named control must exist exactly once with "
+                f"that accessible name/text in the built app.")
+            continue
+        try:
+            for st in sc["steps"]:
+                act = st["action"]
+                if act == "click":
+                    _locator(page, st).click(timeout=3000)
+                elif act == "fill":
+                    _locator(page, st).fill(str(st.get("value", "")),
+                                            timeout=3000)
+                elif act == "press":
+                    page.keyboard.press(st.get("key", "Enter"))
+                elif act == "wait":
+                    page.wait_for_timeout(min(int(st.get("ms", 500)), 8000))
+                elif act == "assertText":
+                    body = page.evaluate("() => document.body.innerText")
+                    assert st.get("text", "") in body, \
+                        f"text '{st.get('text')}' not visible"
+                elif act == "assertVisible":
+                    assert _locator(page, st).is_visible(), "not visible"
+                elif act == "assertNotVisible":
+                    loc = _locator(page, st)
+                    assert loc.count() == 0 or not loc.first.is_visible(), \
+                        "still visible"
+                elif act == "assertState":
+                    snap = page.evaluate(STATE_JS)
+                    assert snap["state"] is not None, \
+                        "window.__appState missing"
+                    val = snap["state"]
+                    for part in str(st.get("path", "")).split("."):
+                        if part:
+                            val = val[part]
+                    if "equals" in st:
+                        assert val == st["equals"], \
+                            f"__appState.{st.get('path')}={val!r} != {st['equals']!r}"
+                    if "gt" in st:
+                        assert float(val) > float(st["gt"]), \
+                            f"__appState.{st.get('path')}={val!r} not > {st['gt']}"
+                page.wait_for_timeout(150)
+        except Exception as e:
+            problems.append(
+                f"scenario[{sid}]: FAILED ({str(e)[:220]}). "
+                f"Criterion: {crit}. Fix: make this acceptance "
+                f"criterion actually pass in the app behavior, not "
+                f"only in the plan text.")
+    return problems
+
+def _life_simulation(page, url, genre, warnings):
+    """Layer 2: start the app, feed neutral input, watch it live.
+    Games must not be over within 2s and progress must advance;
+    timers/utilities must expose state or visibly change."""
+    problems = []
+    page.goto(url, wait_until="networkidle", timeout=30000)
+    page.wait_for_timeout(500)
+    start = page.evaluate(STATE_JS)
+    shot0 = page.screenshot(type="png")
+    clicked_primary = False
+    for b in page.query_selector_all("button"):
+        try:
+            if b.is_visible() and PRIMARY_ACTION.search(
+                    b.inner_text() or ""):
+                b.click(timeout=2000)
+                clicked_primary = True
+                break
+        except Exception:
+            continue
+    page.wait_for_timeout(2000)
+    early = page.evaluate(STATE_JS)
+    if genre == "game" and GAME_OVER_RE.search(early["text"]) and \
+            not GAME_OVER_RE.search(start["text"]):
+        problems.append(
+            "life[game]: game-over/fail screen appeared within 2 "
+            "seconds of starting, with neutral input. Fix: the player "
+            "must survive the opening seconds -- check spawn position, "
+            "collision boxes, physics scale/dt and neutral-input "
+            "defaults so an untouched run does not instantly fail.")
+    # neutral/synthetic input: arrows + a canvas tap, seeded fuzz keys
+    rng = random.Random(42)
+    for key in ("ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"):
+        try:
+            page.keyboard.press(key)
+        except Exception:
+            pass
+        page.wait_for_timeout(250)
+    canvas = page.query_selector("canvas")
+    if canvas:
+        try:
+            box = canvas.bounding_box()
+            if box:
+                page.mouse.click(box["x"] + box["width"] / 2,
+                                 box["y"] + box["height"] / 2)
+        except Exception:
+            pass
+    page.wait_for_timeout(2500)
+    later = page.evaluate(STATE_JS)
+    shot1 = page.screenshot(type="png")
+    frozen = hashlib.sha256(shot0).hexdigest() == \
+        hashlib.sha256(shot1).hexdigest()
+    if genre == "game":
+        if later["state"] is None:
+            problems.append(
+                "life[game]: window.__appState is not exposed, so the "
+                "critic cannot verify score/distance/alive. Fix: "
+                "expose a readable window.__appState object updated "
+                "every frame (screen, score, distance, alive).")
+        if frozen:
+            problems.append(
+                "life[game]: screen is frozen -- identical screenshot "
+                "before start and ~5s later. Fix: the game loop must "
+                "run and visibly advance (entities/HUD) after start.")
+        if not progress_changed(early["state"], later["state"],
+                                early["text"], later["text"]):
+            problems.append(
+                "life[game]: no progress advanced during 5s of "
+                "neutral play (score/distance/timer unchanged in "
+                "__appState and HUD). Fix: movement/scoring must "
+                "advance on the same axis the HUD measures; check "
+                "velocity direction vs distance/score accumulation.")
+    if later.get("longTasks", 0) > 3 and warnings is not None:
+        warnings.append(
+            f"perf: {later['longTasks']} long tasks >200ms during "
+            f"life simulation (warning only). Prefer a lighter frame "
+            f"loop.")
+    # Layer 4/5 cheap warnings: seeded random keys must not crash
+    for _ in range(6):
+        try:
+            page.keyboard.press(rng.choice(
+                ["Tab", "Enter", "Space", "ArrowUp", "Escape"]))
+        except Exception:
+            break
+        page.wait_for_timeout(120)
+    return problems, clicked_primary
+
+def browser_gates(files, shot_path, genre="utility", warnings=None,
+                  plan_text=""):
+    """Universal Playwright QA. Layer 1 invariants (console/page
+    errors, NaN/undefined/Infinity text, zero interactions = fail,
+    every visible enabled button responds, frozen screen), layer 2
+    life simulation, layer 3 spec scenarios from the engineer plan,
+    layers 4-6 as warnings. Layout gates at phone + tablet, tablet
+    screenshot for the judge, trace+video saved beside the
+    screenshot on failure. Non-defect warnings go to `warnings`."""
     problems, errors = [], []
+    interactions = 0
+    network_failures = []
     with tempfile.TemporaryDirectory() as d:
         for name, content in files.items():
             (Path(d) / name).write_text(content)
@@ -595,19 +865,32 @@ def browser_gates(files, shot_path, genre="utility", warnings=None):
             from playwright.sync_api import sync_playwright
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
+                qa_dir = Path(shot_path).parent
+                qa_dir.mkdir(parents=True, exist_ok=True)
+                context = browser.new_context(
+                    record_video_dir=str(qa_dir / "qa-video"))
+                context.tracing.start(screenshots=True, snapshots=True)
                 for vname, vw, vh in VIEWPORTS:
                     label = f"{vname} {vw}x{vh}"
-                    page = browser.new_page(viewport={"width": vw, "height": vh})
+                    page = context.new_page()
+                    page.set_viewport_size({"width": vw, "height": vh})
+                    page.add_init_script(INIT_JS)
                     page.on("pageerror", lambda e: errors.append(str(e)[:300]))
                     page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
+                    page.on("requestfailed", lambda r: network_failures.append(
+                        f"{r.url[:110]} ({r.failure})"))
+                    page.on("response", lambda r: network_failures.append(
+                        f"{r.url[:110]} HTTP {r.status}")
+                        if r.status >= 400 else None)
                     page.goto(f"http://127.0.0.1:{srv.server_port}/index.html",
                               wait_until="networkidle", timeout=30000)
                     page.wait_for_timeout(800)
                     layout = page.evaluate(LAYOUT_JS)
                     problems += _layout_problems(layout, vw, vh, label, genre)
-                    if re.search(r'\b(NaN|undefined)\b', layout["text"]):
+                    if visible_bad_text(layout["text"]):
                         problems.append(
-                            f"layout[{label}]: visible NaN/undefined text "
+                            f"layout[{label}]: visible "
+                            f"{'/'.join(visible_bad_text(layout['text']))} text "
                             f"on page. Fix: guard the value before "
                             f"rendering it.")
                     if vname == "tablet":
@@ -617,8 +900,24 @@ def browser_gates(files, shot_path, genre="utility", warnings=None):
                                 if not b.is_visible():
                                     continue
                                 diag = b.evaluate(CLICK_DIAG_JS)
+                                before = page.evaluate(STATE_JS)
                                 b.click(timeout=1500)
+                                interactions += 1
                                 page.wait_for_timeout(250)
+                                after = page.evaluate(STATE_JS)
+                                if (before["text"] == after["text"]
+                                        and before["state"] == after["state"]
+                                        and before["url"] == after["url"]
+                                        and not diag.get("disabled")):
+                                    problems.append(
+                                        f"click[{label}]: button "
+                                        f"{button_label(diag)} does not "
+                                        f"respond -- clicking it changed "
+                                        f"nothing visible, no "
+                                        f"__appState change, no "
+                                        f"navigation. Fix: wire its "
+                                        f"handler to a real action with "
+                                        f"visible feedback.")
                             except Exception as e:
                                 # Re-diagnose in-page: what actually
                                 # blocks this named button right now?
@@ -634,6 +933,7 @@ def browser_gates(files, shot_path, genre="utility", warnings=None):
                                     # click it. Force-click; warn only.
                                     try:
                                         b.click(timeout=1500, force=True)
+                                        interactions += 1
                                         page.wait_for_timeout(250)
                                         note = (
                                             f"click[{label}]: warning: "
@@ -662,6 +962,65 @@ def browser_gates(files, shot_path, genre="utility", warnings=None):
                         phone_shot = str(shot_path).rsplit(".", 1)[0] + "-phone.jpg"
                         page.screenshot(path=phone_shot, type="jpeg", quality=70)
                     page.close()
+                # Layers 2+3 on a fresh tablet page
+                page = context.new_page()
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.add_init_script(INIT_JS)
+                page.on("pageerror", lambda e: errors.append(str(e)[:300]))
+                page.on("console", lambda m: errors.append(m.text[:300]) if m.type == "error" else None)
+                url = f"http://127.0.0.1:{srv.server_port}/index.html"
+                life_problems, clicked_primary = _life_simulation(
+                    page, url, genre, warnings)
+                problems += life_problems
+                interactions += int(clicked_primary)
+                scenarios, scenario_problems = parse_scenarios(plan_text)
+                problems += scenario_problems
+                if scenarios:
+                    problems += _run_scenarios(page, scenarios, url)
+                    interactions += sum(
+                        1 for sc in scenarios for st in sc["steps"]
+                        if st["action"] in ("click", "fill", "press"))
+                elif warnings is not None:
+                    warnings.append(
+                        "scenario: engineer plan has no "
+                        "beehive-scenarios block; spec scenarios "
+                        "skipped (warning).")
+                page.close()
+                if interactions == 0:
+                    problems.append(
+                        "click[tablet 1280x800]: zero interactions "
+                        "were performed -- no visible enabled button "
+                        "could be clicked and no primary action "
+                        "exists. This is a failure, not a pass. Fix: "
+                        "show a visible, enabled primary control "
+                        "(Start/Play/Submit) on load; do not hide "
+                        "every control in overlays that never open.")
+                local_failures = [f for f in network_failures
+                                  if "127.0.0.1" in f]
+                external_failures = [f for f in network_failures
+                                     if "127.0.0.1" not in f]
+                if local_failures:
+                    problems.append(
+                        "network: local asset request(s) failed: "
+                        + " | ".join(dict.fromkeys(local_failures))[:400]
+                        + ". Fix: every referenced local file must "
+                        "exist in index.html/style.css/app.js.")
+                if external_failures and warnings is not None:
+                    warnings.append(
+                        "network: external request(s) failed during "
+                        "QA (visible, not silent): "
+                        + " | ".join(dict.fromkeys(external_failures))[:400]
+                        + ". The app must show a loading/error state "
+                        "for this, never a blank or fake data.")
+                try:
+                    if problems or errors:
+                        context.tracing.stop(
+                            path=str(qa_dir / "qa-trace.zip"))
+                    else:
+                        context.tracing.stop()
+                except Exception:
+                    pass
+                context.close()
                 browser.close()
         except ImportError:
             problems.append("playwright not installed in build job")

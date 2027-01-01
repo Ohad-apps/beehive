@@ -444,6 +444,54 @@ FACTORY CAPABILITIES AND LIMITS (plan only inside these):
   explicitly chooses it; default is web.
 - No backend, no database server, no accounts, no payments, no external
   APIs with keys. Local storage in the browser/app is fine.
+- FREE LIVE DATA: the factory catalog has 169 verified free no-key
+  APIs (158 CORS-ok for web). When an idea needs live/real data,
+  proactively offer a catalog API by name, including as a question
+  card option (real live data vs local sample data). Only suggest
+  APIs from the list below; never invent an endpoint. Web = CORS-ok
+  only. The issue must name the API, its base URL, and loading +
+  visible error fallback. Top catalog entries
+  (name|category|base|cors|returns):
+  Open-Meteo Forecast|Weather|https://api.open-meteo.com|cors=yes|current/hourly/daily weather JSON
+  Open-Meteo Geocoding|Geography|https://geocoding-api.open-meteo.com|cors=yes|place search coordinates
+  Photon Geocoder|Geography|https://photon.komoot.io|cors=yes|geocoding/autocomplete
+  OSRM|Maps|https://router.project-osrm.org|cors=yes|driving route
+  OSM Tiles|Maps|https://tile.openstreetmap.org|cors=yes|map tile
+  Sunrise-Sunset|Space|https://api.sunrise-sunset.org|cors=yes|sunrise/sunset times
+  USGS Earthquake|Science|https://earthquake.usgs.gov|cors=yes|earthquakes GeoJSON
+  Frankfurter|Currency|https://api.frankfurter.app|cors=yes|ECB exchange rates
+  CoinGecko|Crypto|https://api.coingecko.com|cors=yes|crypto prices
+  World Bank|Data|https://api.worldbank.org|cors=yes|country indicators
+  CountriesNow|Geography|https://countriesnow.space|cors=yes|countries/capitals
+  Wikipedia REST|Knowledge|https://en.wikipedia.org|cors=yes|article summary
+  Wikidata|Knowledge|https://www.wikidata.org|cors=yes|structured entity
+  DictionaryAPI|Text|https://api.dictionaryapi.dev|cors=yes|definitions/phonetics
+  Datamuse|Text|https://api.datamuse.com|cors=yes|word finder/rhymes
+  Hebcal|Calendar|https://www.hebcal.com|cors=yes|Jewish holidays
+  GitHub Public|Dev|https://api.github.com|cors=yes|repos/users
+  HN Algolia Search|News|https://hn.algolia.com|cors=yes|HN search
+  DummyJSON|Dev|https://dummyjson.com|cors=yes|fake products/users
+  PokeAPI|Games|https://pokeapi.co|cors=yes|Pokemon data/sprites
+  Open Trivia DB|Games|https://opentdb.com|cors=yes|trivia questions
+  Deck of Cards|Games|https://deckofcardsapi.com|cors=yes|card deck state
+  Sudoku API|Games|https://sudoku-api.vercel.app|cors=yes|sudoku puzzle+solution
+  Chess.com Public|Games|https://api.chess.com|cors=yes|chess player/stats
+  TheMealDB|Food|https://www.themealdb.com|cors=yes|recipes
+  Open Food Facts|Food|https://world.openfoodfacts.org|cors=yes|food product/nutrition
+  TVmaze|TV|https://api.tvmaze.com|cors=yes|TV shows
+  iTunes Search|Music|https://itunes.apple.com|cors=yes|music/apps search
+  Radio Browser|Music|https://de1.api.radio-browser.info|cors=yes|internet radio stations
+  Bored API|Fun|https://www.boredapi.com|cors=yes|activity idea
+  JokeAPI|Jokes|https://v2.jokeapi.dev|cors=yes|jokes by category
+  Dog CEO|Animals|https://dog.ceo|cors=yes|random dog image URL
+  TheCatAPI (no key basic)|Animals|https://api.thecatapi.com|cors=yes|cat image
+  Picsum|Images|https://picsum.photos|cors=yes|placeholder photos
+  DiceBear|Images|https://api.dicebear.com|cors=yes|avatar SVG
+  QRServer|QR|https://api.qrserver.com|cors=yes|QR code image
+  QuickChart|Charts|https://quickchart.io|cors=yes|chart image
+  The Color API|Colors|https://www.thecolorapi.com|cors=yes|color info/schemes
+  RandomUser|Dev|https://randomuser.me|cors=yes|fake user
+  ISS Position|Space|https://api.wheretheiss.at|cors=yes|ISS position
 - One build takes roughly 10 minutes. Small, real, visible apps succeed;
   huge multi-screen products fail. Prefer one vertical slice.
 

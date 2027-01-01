@@ -38,8 +38,15 @@ Each bee's thinking is logged visibly, so you can watch it work.
 3. **Programmer bee** builds it inside [OpenCode](https://opencode.ai),
    isolated, with no GitHub token.
 4. **Critic bee** runs mechanical gates (syntax, undefined functions,
-   duplicate ids, Playwright screenshot + click test + overlap/layout
-   checks), then a visual judge (Nemotron 3.5 Super VL, because Ultra is
+   duplicate ids, overlap/layout) plus universal Playwright QA:
+   layer 1 invariants (console/page errors, NaN/undefined text, zero
+   interactions fails, every visible button must respond, frozen
+   screen), layer 2 life simulation (5s neutral play; a game must not
+   be over within 2s and score/distance/timer must advance, read from
+   the builder's `window.__appState` contract), layer 3 spec scenarios
+   the engineer writes per acceptance criterion (structured steps,
+   locators validated pre-run), layers 4-6 exploration/fuzz/perf as
+   warnings, trace+video saved on failure. Then a visual judge (Nemotron 3.5 Super VL, because Ultra is
    text-only) compares the result against the design spec. One focused
    repair round, resuming the same OpenCode session. For
    `Type: android-apk` builds the critic also compile-checks the code
@@ -49,6 +56,16 @@ Each bee's thinking is logged visibly, so you can watch it work.
 
 Then the publish job creates or updates the target repo, enables GitHub
 Pages, and comments the result on the issue.
+
+## Free live-data APIs
+
+The bees know a catalog of **169 verified free no-key APIs**
+(`scripts/free_apis.json`, 158 CORS-ok for web, the rest APK-only).
+The planning bee offers them when an idea needs live data; designer,
+engineer and programmer may only use catalog endpoints (never
+invented, never a key, web = CORS-ok only) with loading and visible
+error fallback. The critic gate flags unknown hosts, CDNs,
+key-requiring APIs and fetch without error handling.
 
 ## Features
 

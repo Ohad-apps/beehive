@@ -19,7 +19,7 @@ import base64, json, os, re, sys, time, urllib.request, urllib.error
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import gates, programmer, ratelimit
+import apis, gates, programmer, ratelimit
 
 ULTRA = "nvidia/nemotron-3-ultra-550b-a55b"
 SUPER = "nvidia/nemotron-3.5-super-vl-120b-a12b"
@@ -169,7 +169,13 @@ numbers with units, e.g. speed 220 px, damage 15 hp, spawn every
 dashboard = metric list with units; utility = input -> action -> result.
 Layout must fit phone 390x844 and tablet 1280x800 with no overlapping
 controls or panels and no empty panels. Be specific enough that an
-engineer can plan the build without guessing. No code."""
+engineer can plan the build without guessing. No code.
+FREE LIVE DATA: the factory has a catalog of 169 verified free
+no-key APIs (158 CORS-ok for web; context/free-apis.md). When the
+product needs live/real data (weather, prices, trivia, images,
+geography...), design around a catalog API by name with loading and
+visible error/empty states; never invent an endpoint or fake data
+presented as real. Web designs may only use CORS-ok entries."""
 ENGINEER_SYS = """You are the engineer bee in the beehive software factory.
 You receive a product request and a design spec. Output a practical build
 plan in English: file structure, element ids, functions and their contracts,
@@ -182,7 +188,24 @@ balance numbers with units, difficulty curve, reachable win/lose,
 restart; dashboard: values with units, chart/table; utility: input,
 action, result) and layout at 390x844 and 1280x800: no overlapping
 controls/panels, no empty panels, primary control above the fold,
-canvas/scene drawn immediately on load. No code, only the plan."""
+canvas/scene drawn immediately on load. No code, only the plan.
+QA CONTRACT (web): plan a readable window.__appState object updated
+on every state change (screen, score/distance/timer/alive as
+relevant); the critic's universal Playwright QA reads it, clicks
+every visible button, simulates 5s of neutral play (a game must not
+be over within 2s and progress must advance), and fails on console
+errors, NaN/undefined text, dead buttons or zero interactions.
+End the plan with exactly one fenced block:
+```beehive-scenarios
+[{"id":"AC1","criterion":"Given/When/Then text","steps":[{"action":"click","role":"button","name":"Start"},{"action":"wait","ms":1000},{"action":"assertState","path":"score","gt":0}]}]
+```
+One scenario per acceptance criterion. Step actions: click, fill,
+press, wait, assertText, assertVisible, assertNotVisible,
+assertState. Targets use role+name (accessible name) or text or
+selector, and must resolve to exactly one element in the built app.
+FREE APIS: only catalog endpoints from context/free-apis.md, never
+invented; web = CORS-ok only, APK = any catalog entry; plan loading
+and visible error fallback for every fetch."""
 PROGRAMMER_PROMPT = """You are the programmer bee in the beehive factory.
 Build the app described in context/issue.md, following context/design.md
 and context/plan.md exactly.
@@ -196,7 +219,18 @@ Draw the canvas/scene immediately on load. Games: show balance numbers
 with units in the HUD, a difficulty curve, reachable win/lose, restart.
 Android: write only MainActivity.kt in the workspace root (no app/ folder, no gradle files, no manifest; the factory packages the APK and compile-checks it, feeding compiler errors back for repair). Use plain android.app.Activity + custom android.view.View with Canvas drawing and programmatic UI. Do NOT use Compose. Every import must be exact; use Float literals (1f) where Float is expected. Landscape.
 Run node --check app.js before finishing (web). Do not stop until the
-acceptance checks in the plan pass."""
+acceptance checks in the plan pass.
+QA CONTRACT (web): expose window.__appState (plain object, updated
+every frame/state change: screen, score, distance, timer, alive as
+relevant). Every visible enabled button must visibly respond when
+clicked. No console errors, no NaN/undefined/Infinity in visible
+text. A game must survive 5s of neutral input without game-over in
+the first 2s, and score/distance/timer must actually advance.
+FREE APIS: you may fetch only endpoints listed in
+context/free-apis.md (web: CORS-ok entries only; APK: any entry).
+Never invent an endpoint, never use a CDN/library URL, never an API
+key. Every fetch needs a loading state and a visible error/empty
+fallback; never present fake data as real."""
 
 def apk_qa_metadata(files, dest_name, genre, title, body):
     """Everything the separate apk-qa job needs, written to
@@ -320,6 +354,10 @@ def main():
     (ctx / "issue.md").write_text(f"# {title}\n\n{body}")
     (ctx / "design.md").write_text(design)
     (ctx / "plan.md").write_text(plan)
+    (ctx / "free-apis.md").write_text(
+        "# Verified free no-key APIs (" + apis.catalog_summary() + ")\n"
+        "Web: CORS-ok entries only. APK: any entry. Never invent an "
+        "endpoint.\n\n" + apis.catalog_text())
     if typ == "android-apk":
         programmer.ALLOWED_FILES = ("MainActivity.kt",)
 
@@ -349,6 +387,7 @@ def main():
             code_text = "\n".join(files.values())
             problems += gates.genre_problems(
                 genre, body, design + "\n" + plan, code_text)
+            problems += apis.external_url_problems(files, typ)
         if typ == "android-apk" and validate_ok \
                 and "MainActivity.kt" in files:
             # Compile even when genre defects exist, so one repair round
@@ -367,7 +406,7 @@ def main():
                 warnings = []
                 problems += gates.browser_gates(
                     files, OUT / "screenshot.jpg", genre=genre,
-                    warnings=warnings)
+                    warnings=warnings, plan_text=plan)
                 for w in warnings:
                     log("critic bee: warning (not a defect):", w)
                 if warnings:
