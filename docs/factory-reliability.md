@@ -176,3 +176,14 @@ downloaded (after fixing auth forwarding on the signed-URL
 redirect), designer resumed, engineer re-ran, and the
 identical-defect early stop ended repair in 3 rounds instead of
 12.
+
+Third benchmark lesson (same issue): resumed designer/engineer/
+programmer checkpoints worked and the critic re-checked resumed
+files, but some sealed scenarios were themselves unreachable
+(asserting a 25-minute timer below 900s after starting; a
+finished state without a short duration + wait), so no honest
+build could pass. Engineer prompt now requires reachable bounds
+and prefers direction/state-transition asserts; sanitized state
+feedback names the __appState field and needed direction without
+values. Web repair rounds cap at 6 (APK compile repair keeps
+12): gains concentrate early and each round is minutes.
