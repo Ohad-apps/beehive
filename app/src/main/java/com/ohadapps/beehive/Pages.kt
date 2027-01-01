@@ -208,7 +208,8 @@ fun LivePage(store: SecureStore, local: LocalStore) {
             Column(modifier = Modifier.weight(1f)) {
                 PageTitle(
                     title = "Live",
-                    subtitle = "The bees at work. Refreshes every 15 seconds" +
+                    subtitle = "Designer, engineer, programmer, critic. " +
+                        "Refreshes every 15 seconds" +
                         if (lastCheckedMs > 0) {
                             " - last checked ${formatClockTime(lastCheckedMs)}."
                         } else {
@@ -609,8 +610,7 @@ private fun BeeCard(bee: BeeStatus, nowMs: Long, modifier: Modifier = Modifier) 
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(160.dp)
-                        .background(BeeBlack, RoundedCornerShape(8.dp))
-                        .border(1.dp, BeeBorder, RoundedCornerShape(8.dp))
+                        .background(BeeBlack, RoundedCornerShape(16.dp))
                         .padding(10.dp)
                 ) {
                     SelectionContainer {
@@ -664,7 +664,7 @@ fun ProjectsPage(local: LocalStore) {
             Column(modifier = Modifier.weight(1f)) {
                 PageTitle(
                     title = "Projects",
-                    subtitle = "Apps the bees have built, from projects.json in Ohad-apps/beehive."
+                    subtitle = "What the bees have published. Unjudged means the visual judge did not run."
                 )
             }
             GhostButton(text = "Refresh") { refresh() }
@@ -729,32 +729,14 @@ fun ProjectsPage(local: LocalStore) {
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
                                 )
-                                if (project.unjudged) {
-                                    Spacer(Modifier.width(12.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .semantics {
-                                                contentDescription =
-                                                    "Unjudged: the visual " +
-                                                        "judge did not run"
-                                            }
-                                            .background(
-                                                BeeYellow,
-                                                RoundedCornerShape(6.dp)
-                                            )
-                                            .padding(
-                                                horizontal = 8.dp,
-                                                vertical = 3.dp
-                                            )
-                                    ) {
-                                        Text(
-                                            text = "UNJUDGED",
-                                            color = BeeOnYellow,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                Spacer(Modifier.width(12.dp))
+                                StatusChip(
+                                    if (project.unjudged) {
+                                        "unjudged"
+                                    } else {
+                                        "published"
                                     }
-                                }
+                                )
                             }
                             if (project.site.isNotBlank()) {
                                 Spacer(Modifier.height(8.dp))
@@ -865,8 +847,8 @@ private fun AppearancePanel(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "System follows the tablet. Light keeps the black " +
-                "rail and yellow identity on a warm off-white hive.",
+            text = "Dark is home: black stage, yellow accent. Light " +
+                "and System stay available; the rail stays black.",
             color = BeeMuted,
             fontSize = 13.sp,
             lineHeight = 18.sp
@@ -1007,7 +989,8 @@ private fun SecretField(
                     autoCorrectEnabled = false
                 ),
                 modifier = Modifier.weight(1f),
-                colors = beeTextFieldColors()
+                colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
             )
             Spacer(Modifier.width(10.dp))
             BeeButton(text = "Save", enabled = input.isNotBlank()) {
@@ -1075,7 +1058,8 @@ private fun ConstitutionField(local: LocalStore) {
             onValueChange = { text = it },
             minLines = 4,
             modifier = Modifier.fillMaxWidth(),
-            colors = beeTextFieldColors()
+            colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
         )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1127,7 +1111,8 @@ private fun LessonsPanel(local: LocalStore) {
                     label = { Text(lesson.project, color = BeeMuted) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = beeTextFieldColors()
+                    colors = beeTextFieldColors(),
+                shape = RoundedCornerShape(16.dp)
                 )
                 Spacer(Modifier.height(8.dp))
                 Row {
